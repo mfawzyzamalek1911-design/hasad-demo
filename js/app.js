@@ -2,7 +2,8 @@
 // نقطة تشغيل البرنامج — النسخة التجريبية
 //
 // مفيش تسجيل دخول ولا Firebase: البرنامج بيدخل مباشرة بمستخدم
-// تجريبي بصلاحية مدير، والبيانات بتتبني أول مرة تلقائيًا.
+// تجريبي بصلاحية مدير، والبيانات بتبدأ فاضية تمامًا من غير أي
+// سجلات أو بيانات وهمية.
 // ============================================================
 
 import { auth, DEMO_UID } from "./localdb.js";
@@ -10,7 +11,7 @@ import { ADMIN_PERMISSIONS } from "./db.js";
 import { state, onStoreChange, startSubscriptions, hasPermission } from "./store.js";
 import { icons } from "./icons.js";
 import { esc, toast, translateDbError } from "./ui.js";
-import { ensureSeeded, resetDemoData } from "./seed.js";
+import { resetDemoData } from "./seed.js";
 
 import { renderHome } from "./views/home.js";
 import { renderPurchases } from "./views/purchases.js";
@@ -203,14 +204,14 @@ function wireDemoBadge() {
   if (!btn) return;
   btn.addEventListener("click", async () => {
     const ok = window.confirm(
-      "هيتم مسح أي بيانات اتعدلت في النسخة التجريبية وإرجاع البيانات النموذجية من جديد. تكمل؟"
+      "هيتم مسح كل البيانات اللي مسجلها في النسخة التجريبية والرجوع لبرنامج فاضي من جديد. تكمل؟"
     );
     if (!ok) return;
     btn.disabled = true;
     btn.textContent = "جارٍ الإرجاع…";
     try {
       await resetDemoData();
-      toast("تمت إعادة ضبط البيانات التجريبية.");
+      toast("تمت إعادة ضبط البيانات — البرنامج رجع فاضي.");
       currentRoute = routeFromHash();
       renderCurrentScreen();
     } catch (err) {
@@ -228,14 +229,6 @@ async function boot() {
   if (!app) return;
 
   wireDemoBadge();
-
-  try {
-    await ensureSeeded();
-  } catch (err) {
-    console.error("Seed error:", err);
-    app.innerHTML = `<div class="p-8 text-center text-sm text-red-800">تعذر تجهيز البيانات التجريبية. امسح بيانات الموقع من المتصفح وحاول تاني.</div>`;
-    return;
-  }
 
   onStoreChange((slice) => {
     if (shellMounted) scheduleRender(slice);

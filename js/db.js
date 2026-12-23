@@ -93,7 +93,19 @@ export async function updateOwnDisplayName(displayName) {
   const id = uid();
   const ref = doc(db, "users", id);
   const snap = await getDoc(ref);
-  if (!snap.exists()) throw new Error("ملف المستخدم غير موجود.");
+  if (!snap.exists()) {
+    // مفيش سجل مستخدم محفوظ (النسخة بتبدأ فاضية) — بنعمله أول مرة بنحفظ الاسم
+    await setDoc(ref, {
+      email: cleanStr(auth?.currentUser?.email),
+      displayName: cleanStr(displayName),
+      role: "admin",
+      active: true,
+      permissions: { ...ADMIN_PERMISSIONS },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return;
+  }
   const d = snap.data();
   const perms = d.permissions
     ? d.permissions
