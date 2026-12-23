@@ -282,7 +282,9 @@ export function renderSettings(container) {
         <form id="own-profile-form" class="ledger-card p-5 max-w-lg space-y-4">
           <h2 class="text-sm font-extrabold text-neutral-900 pb-2 border-b border-surface-line">حسابك الحالي</h2>
           <div class="text-xs text-neutral-600">
-            البريد الإلكتروني: <span class="font-bold text-neutral-900" dir="ltr">${esc(state.profile?.email || state.user?.email || "")}</span>
+            البريد الإلكتروني: <span class="font-bold text-neutral-900" dir="ltr">${esc(
+              state.profile?.email || state.user?.email || "—"
+            )}</span>
           </div>
           <div class="text-xs text-neutral-600">
             الصلاحية: <span class="${admin ? "badge-accent" : "badge-neutral"}">${admin ? "مدير" : "مستخدم"}</span>
