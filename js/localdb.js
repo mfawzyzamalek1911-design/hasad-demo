@@ -10,7 +10,11 @@
 // عشان باقي كود البرنامج يفضل زي ما هو بالحرف.
 // ============================================================
 
-const STORAGE_KEY = "hasad_demo_v1";
+// مفتاح جديد للنسخة الفاضية: أي بيانات محفوظة من النسخة القديمة
+// (اللي كانت فيها بيانات وهمية) بتتشال تلقائيًا أول ما تفتح الصفحة،
+// فالبرنامج بيبدأ فاضي عند كل الناس حتى اللي فتحوا النسخة القديمة.
+const STORAGE_KEY = "hasad_demo_v2";
+const LEGACY_STORAGE_KEYS = ["hasad_demo_v1"];
 
 // ============================================================
 // الطوابع الزمنية
@@ -50,8 +54,19 @@ function emptyDb() {
 
 let cache = null;
 
+function dropLegacyStorage() {
+  LEGACY_STORAGE_KEYS.forEach((key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch (err) {
+      console.warn(err);
+    }
+  });
+}
+
 function load() {
   if (cache) return cache;
+  dropLegacyStorage();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
