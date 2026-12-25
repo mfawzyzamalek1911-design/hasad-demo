@@ -635,13 +635,14 @@ export async function render(el, ctx) {
           <div><dt>سجّلها</dt><dd>${esc(s.createdByName || "—")}</dd></div>
           <div><dt>وقت التسجيل</dt><dd>${fmtDateTime(s.createdAt)}</dd></div>
         </dl>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="doc-lines slines">
           <thead><tr><th>الصنف</th><th style="width:110px">الوزن</th><th style="width:110px">سعر الكيلو</th><th style="width:120px">الإجمالي</th></tr></thead>
           <tbody>${lines.map((l) => `<tr>
-            <td class="item-name">${esc(l.itemName)}<div class="cell-sub">${esc(l.itemCode)}${(l.serialsUsed || []).length ? " · سيريال: " + esc(l.serialsUsed.join("، ")) : ""}</div></td>
-            <td class="num">${kg(l.weightGrams)}</td>
-            <td class="num">${money(l.kiloPricePiastres)}</td>
-            <td class="total-cell">${money(l.totalPiastres)}</td>
+            <td class="item-name">${esc(l.itemName)}<div class="cell-sub nowrap">${esc(l.itemCode)}${(l.serialsUsed || []).length ? " · سيريال: " + esc(l.serialsUsed.join("، ")) : ""}${Number(l.returnedWeightGrams || 0) > 0 ? " · مرتجع " + kg(l.returnedWeightGrams) + " كجم" : ""}</div>
+              <div class="m-sub">${kg(l.weightGrams)} كجم · ${money(l.kiloPricePiastres)} / كيلو</div></td>
+            <td class="num" data-l="الوزن (كجم)">${kg(l.weightGrams)}</td>
+            <td class="num" data-l="سعر الكيلو">${money(l.kiloPricePiastres)}</td>
+            <td class="total-cell" data-l="الإجمالي">${money(l.totalPiastres)}</td>
           </tr>`).join("")}</tbody>
         </table></div>
         <div class="kv"><span>الإجمالي</span><b>${money(s.subtotalPiastres)}</b></div>
@@ -651,23 +652,20 @@ export async function render(el, ctx) {
         <div class="kv"><span>الباقي</span><b style="color:var(--red)">${money(s.netPiastres - s.paidPiastres)}</b></div>
         ${s.note ? `<div class="kv"><span>ملاحظات</span><b>${esc(s.note)}</b></div>` : ""}
         <div class="kv"><span>سجّلها</span><b>${esc(s.createdByName || "—")}${s.createdByEmail ? " — " + esc(s.createdByEmail) : ""}</b></div>
-        ${s.status === "cancelled" ? `<div class="kv"><span>ملغية</span><b style="color:var(--red)">${esc(s.cancelledByName || "")} — ${esc(s.cancelReason || "")}</b></div>` : ""}`,
-      footer: `${s.status === "cancelled" ? "" : '<button class="btn danger" id="cancel-sale">إلغاء الفاتورة</button>'}
+        ${s.status === "cancelled" ? `<div class="kv"><span>ملغية</span><b style="color:var(--red)">${esc(s.cancelledByName || "")} — ${esc(s.cancelReason || "")}</b></div>` : ""}
+        ${Number(s.returnedPiastres || 0) > 0 ? `<div class="kv"><span>مرتجع من الفاتورة</span><b style="color:var(--amber)">${money(s.returnedPiastres)} ج.م</b></div>` : ""}`,
+      footer: `${s.status === "cancelled" ? "" : '<button class="btn" id="go-returns">مرتجع / إلغاء</button>'}
                <button class="btn primary" id="print-sale">طباعة</button>
                <button class="btn" data-close>إغلاق</button>`
     });
     const pb = document.querySelector("#print-sale");
     if (pb) pb.onclick = () => printDialog({ kind: "sale", invoice: s, lines });
-    const cb = document.querySelector("#cancel-sale");
-    if (cb) cb.onclick = async () => {
-      const reason = await cancelReasonDialog("إلغاء فاتورة بيع " + s.invoiceNo);
-      if (!reason) return;
-      try {
-        await cancelSale({ saleId: s.id, reason }, ctx.profile);
-        toast("تم إلغاء الفاتورة وعكس أثرها", "ok");
-        document.querySelectorAll(".modal-back").forEach((x) => x.remove());
-        paintList();
-      } catch (err) { toastError(err); }
+    // المرتجع والإلغاء بقوا من صفحة المرتجعات بس
+    const rb = document.querySelector("#go-returns");
+    if (rb) rb.onclick = () => {
+      try { sessionStorage.setItem("hasad-return-invoice", s.invoiceNo); } catch (e) { /* مش مهم */ }
+      document.querySelectorAll(".modal-back").forEach((x) => x.remove());
+      location.hash = "#/returns";
     };
   }
 

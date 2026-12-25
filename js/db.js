@@ -36,6 +36,7 @@ export const COL = {
   serials: "serials",
   purchases: "purchases",
   sales: "sales",
+  returns: "returns",
   payments: "payments",
   stocktakes: "stocktakes",
   itemMoves: "itemMoves",
@@ -246,12 +247,17 @@ export async function receivePurchase({ header, lines, user }) {
     if (hasSupplier && !supplierSnap.exists()) throw new Error("المورد مش موجود.");
     const supplierName = hasSupplier ? supplierSnap.data().name : (header.supplierName || "بدون مورد");
 
-    // الأصناف والمخزون
-    const itemSnaps = [];
-    const stockSnaps = [];
-    for (const l of lines) {
-      itemSnaps.push(await tx.get(doc(db, COL.items, l.itemId)));
-      stockSnaps.push(await tx.get(doc(db, COL.stock, l.itemId)));
+    // الأصناف والمخزون: بنقرا كل صنف مرة واحدة بس.
+    // الفاتورة ممكن يكون فيها سطرين لنفس الصنف، ولو كتبنا المخزون سطر سطر
+    // السطر التاني بيكتب فوق الأول وبيضيع — فالتجميع والكتابة بيتمّوا لكل صنف مرة واحدة.
+    const itemIds = [...new Set(lines.map((l) => l.itemId))];
+    const itemSnapById = {};
+    const stockSnapById = {};
+    for (const id of itemIds) {
+      const it = await tx.get(doc(db, COL.items, id));
+      if (!it.exists()) throw new Error("فيه صنف في الفاتورة مش موجود في قاعدة البيانات — راجع سطور الفاتورة.");
+      itemSnapById[id] = it;
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
     }
     // بنقرأ كروت السيريالات الموجودة (بنكتب فوقها لو الرقم متكرر — مش بنوقف الفاتورة)
     const existingSerials = {};
@@ -260,15 +266,20 @@ export async function receivePurchase({ header, lines, user }) {
       if (s.exists()) existingSerials[code] = true;
     }
 
-    // ---------- 2) نحسب الإجماليات ----------
+    // ---------- 2) نحسب الإجماليات ونجمّع السطور لكل صنف ----------
     let subtotal = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const l = lines[i];
-      const item = itemSnaps[i].data();
+    const aggById = {}; // itemId -> { weightGrams, valuePiastres, lastLine }
+    for (const l of lines) {
+      const item = itemSnapById[l.itemId].data();
       // سعر الكيلو = إجمالي السطر ÷ وزنه (وبيساوي سعر الشكارة ÷ وزنها لما الوزن مطابق)
       l.kiloPricePiastres = kiloPrice(l.sackPricePiastres, item.sackWeightGrams);
       l.totalPiastres = l.qtySacks * l.sackPricePiastres;
+      l.weightGrams = Math.round(Number(l.weightGrams) || l.qtySacks * Number(item.sackWeightGrams || 0));
       subtotal += l.totalPiastres;
+      const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, valuePiastres: 0, lastLine: l });
+      agg.weightGrams += l.weightGrams;
+      agg.valuePiastres += l.totalPiastres;
+      agg.lastLine = l;
     }
     const discount = Math.round(header.discountPiastres || 0);
     const tax = Math.round(header.taxPiastres || 0);
@@ -304,11 +315,10 @@ export async function receivePurchase({ header, lines, user }) {
       createdAt: serverTimestamp()
     });
 
-    // السطور + زيادة المخزون + تسجيل السيريالات
+    // السطور + تسجيل السيريالات (المخزون بيتكتب تحت، مرة لكل صنف)
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      const item = itemSnaps[i].data();
-      const stockSnap = stockSnaps[i];
+      const item = itemSnapById[l.itemId].data();
       const lineRef = doc(collection(db, COL.purchases, purchaseRef.id, "lines"));
       tx.set(lineRef, {
         itemId: l.itemId,
@@ -322,24 +332,6 @@ export async function receivePurchase({ header, lines, user }) {
         serials: l.serials.map((s) => s.trim().toUpperCase()),
         noSerials: !!l.noSerials // true = السطر اتسجل من غير أرقام سيريال
       });
-
-      const oldWeight = stockSnap.exists() ? Number(stockSnap.data().weightGrams || 0) : 0;
-      const newWeight = oldWeight + Math.round(l.weightGrams);
-      tx.set(doc(db, COL.stock, l.itemId), {
-        itemId: l.itemId,
-        warehouseId: item.warehouseId,
-        weightGrams: newWeight,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-
-      // متوسط التكلفة = (قيمة المخزون القديمة + قيمة الفاتورة) ÷ (الوزن القديم + وزن الفاتورة)
-      const oldValue = stockValueOf(item, oldWeight);
-      tx.set(doc(db, COL.items, l.itemId), costStateFields(item, newWeight, oldValue + l.totalPiastres, {
-        lastPurchaseSackPricePiastres: Math.round(l.sackPricePiastres),
-        lastPurchaseKiloPricePiastres: l.kiloPricePiastres,
-        lastPurchaseAt: header.date,
-        lastPurchaseSupplierName: supplierName
-      }), { merge: true });
 
       // حركة دخول للصنف (كارت الصنف)
       const moveRef = doc(collection(db, COL.itemMoves));
@@ -382,6 +374,29 @@ export async function receivePurchase({ header, lines, user }) {
           sackPricePiastres: Math.round(l.sackPricePiastres)
         });
       });
+    }
+
+    // ---------- 4) المخزون ومتوسط التكلفة: كتابة واحدة لكل صنف ----------
+    // متوسط التكلفة المرجّح = (قيمة المخزون القديمة + قيمة كل سطور الصنف في الفاتورة)
+    //                        ÷ (الوزن القديم + وزن كل سطور الصنف) — يعني بيتخلط سعري 450 و500 مع بعض.
+    for (const id of itemIds) {
+      const item = itemSnapById[id].data();
+      const agg = aggById[id];
+      const oldWeight = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const newWeight = oldWeight + agg.weightGrams;
+      const oldValue = stockValueOf(item, oldWeight);
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
+        warehouseId: item.warehouseId,
+        weightGrams: newWeight,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      tx.set(doc(db, COL.items, id), costStateFields(item, newWeight, oldValue + agg.valuePiastres, {
+        lastPurchaseSackPricePiastres: Math.round(agg.lastLine.sackPricePiastres),
+        lastPurchaseKiloPiastres: agg.lastLine.kiloPricePiastres,
+        lastPurchaseAt: header.date,
+        lastPurchaseSupplierName: supplierName
+      }), { merge: true });
     }
 
     // رصيد المورد بيزيد بقيمة الفاتورة ناقص اللي اتدفع (لو فيه مورد)
@@ -472,12 +487,15 @@ export async function createSale({ header, lines, user }) {
     const customerSnap = isNewCustomer ? null : await tx.get(customerRef);
     if (!isNewCustomer && !customerSnap.exists()) throw new Error("العميل مش موجود.");
 
-    // الأصناف والمخزون
-    const itemSnaps = [];
-    const stockSnaps = [];
-    for (const l of lines) {
-      itemSnaps.push(await tx.get(doc(db, COL.items, l.itemId)));
-      stockSnaps.push(await tx.get(doc(db, COL.stock, l.itemId)));
+    // الأصناف والمخزون: قراءة واحدة لكل صنف (سطرين لنفس الصنف بيتجمّعوا)
+    const itemIds = [...new Set(lines.map((l) => l.itemId))];
+    const itemSnapById = {};
+    const stockSnapById = {};
+    for (const id of itemIds) {
+      const it = await tx.get(doc(db, COL.items, id));
+      if (!it.exists()) throw new Error("فيه صنف في الفاتورة مش موجود في قاعدة البيانات — راجع سطور الفاتورة.");
+      itemSnapById[id] = it;
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
     }
 
     // ---------- قراءة كروت السيريالات (كل القراءات لازم تخلص قبل أي كتابة) ----------
@@ -492,16 +510,12 @@ export async function createSale({ header, lines, user }) {
       serialState[l.itemId] = list;
     }
 
-    // ---------- حساب الإجماليات + التأكد من كفاية المخزون ----------
+    // ---------- حساب الإجماليات + التأكد من كفاية المخزون (لكل صنف مجموع سطوره) ----------
     let subtotal = 0;
     let cost = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const l = lines[i];
-      const item = itemSnaps[i].data();
-      const available = stockSnaps[i].exists() ? Number(stockSnaps[i].data().weightGrams || 0) : 0;
-      if (l.weightGrams > available) {
-        throw new Error(`الكمية غير كافية في ${item.name}. المتاح ${(available / 1000).toFixed(2)} كجم بس.`);
-      }
+    const aggById = {}; // itemId -> { weightGrams, costPiastres }
+    for (const l of lines) {
+      const item = itemSnapById[l.itemId].data();
       // الإجمالي: لو الشاشة حسبته من سعر الوحدة (شكارة أو كجم) بنستخدمه زي ما هو،
       // وإلا بنحسبه من الوزن × سعر الكيلو
       l.totalPiastres = Number.isInteger(l.totalPiastres) && l.totalPiastres > 0
@@ -512,6 +526,17 @@ export async function createSale({ header, lines, user }) {
       l.costPiastres = valueOfWeight(l.weightGrams, l.costKiloPiastres);
       subtotal += l.totalPiastres;
       cost += l.costPiastres;
+      const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, costPiastres: 0 });
+      agg.weightGrams += Math.round(Number(l.weightGrams) || 0);
+      agg.costPiastres += l.costPiastres;
+    }
+    // كفاية المخزون بتتقارن بمجموع سطور الصنف، مش سطر سطر
+    for (const id of itemIds) {
+      const item = itemSnapById[id].data();
+      const available = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      if (aggById[id].weightGrams > available) {
+        throw new Error(`الكمية غير كافية في ${item.name}. المتاح ${(available / 1000).toFixed(2)} كجم بس.`);
+      }
     }
     const discount = Math.round(header.discountPiastres || 0);
     const net = subtotal - discount;
@@ -563,25 +588,27 @@ export async function createSale({ header, lines, user }) {
       createdAt: serverTimestamp()
     });
 
-    for (let i = 0; i < lines.length; i++) {
-      const l = lines[i];
-      const item = itemSnaps[i].data();
-      const stockSnap = stockSnaps[i];
-
-      // نقص المخزون
-      const available = stockSnap.exists() ? Number(stockSnap.data().weightGrams || 0) : 0;
-      tx.set(doc(db, COL.stock, l.itemId), {
-        itemId: l.itemId,
+    // نقص المخزون + قيمة المخزون: مرة واحدة لكل صنف بعد تجميع سطوره
+    for (const id of itemIds) {
+      const item = itemSnapById[id].data();
+      const available = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const newGrams = available - aggById[id].weightGrams;
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
         warehouseId: item.warehouseId,
-        weightGrams: available - l.weightGrams,
+        weightGrams: newGrams,
         updatedAt: serverTimestamp()
       }, { merge: true });
-
       // بننزّل قيمة المخزون بالتكلفة المتوسطة — المتوسط نفسه مبيتغيّرش بالبيع
       const valueBefore = stockValueOf(item, available);
-      tx.set(doc(db, COL.items, l.itemId),
-        costStateFields(item, available - l.weightGrams, valueBefore - l.costPiastres),
+      tx.set(doc(db, COL.items, id),
+        costStateFields(item, newGrams, valueBefore - aggById[id].costPiastres),
         { merge: true });
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const item = itemSnapById[l.itemId].data();
 
       // نحدّث الشكارة اللي اتفتحت بالوزن المسحوب (محسوب فوق قبل الكتابة)
       const used = allocations[i];
@@ -964,8 +991,13 @@ export async function cancelPurchase({ purchaseId, reason }, user) {
       lineSnaps.push(await tx.get(doc(db, COL.purchases, purchaseId, "lines", id)));
     }
     const purLines = lineSnaps.filter((x) => x.exists()).map((x) => x.data());
-    const itemSnaps = [];
-    for (const l of purLines) itemSnaps.push(await tx.get(doc(db, COL.items, l.itemId)));
+    const itemIds = [...new Set(purLines.map((l) => l.itemId))];
+    const itemSnapById = {};
+    const stockSnapById = {};
+    for (const id of itemIds) {
+      itemSnapById[id] = await tx.get(doc(db, COL.items, id));
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
+    }
 
     // الفاتورة ممكن تكون من غير مورد مسجل
     const hasSup = !!pur.supplierId;
@@ -975,32 +1007,42 @@ export async function cancelPurchase({ purchaseId, reason }, user) {
     const cashSnap = await tx.get(cashRef);
 
     const lines = purLines;
-    const stockSnaps = [];
-    for (const l of lines) stockSnaps.push(await tx.get(doc(db, COL.stock, l.itemId)));
 
-    for (let i = 0; i < lines.length; i++) {
-      const avail = stockSnaps[i].exists() ? Number(stockSnaps[i].data().weightGrams || 0) : 0;
-      if (avail < Number(lines[i].weightGrams || 0)) {
-        throw new Error(`مينفعش تلغي الفاتورة: بضاعة ${lines[i].itemName} اتباعت أو اتحركت. اعمل جرد بعدها.`);
+    // سطور الصنف الواحد بتتجمع قبل ما نلمس المخزون، عشان مايكتبوش فوق بعض
+    const aggById = {};
+    for (const l of lines) {
+      const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, valuePiastres: 0 });
+      agg.weightGrams += Number(l.weightGrams || 0);
+      agg.valuePiastres += Number(l.totalPiastres || 0);
+    }
+    for (const id of itemIds) {
+      const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      if (avail < aggById[id].weightGrams) {
+        const nm = (itemSnapById[id].exists() && itemSnapById[id].data().name) || "";
+        throw new Error(`مينفعش تلغي الفاتورة: بضاعة ${nm} اتباعت أو اتحركت. اعمل جرد بعدها.`);
       }
     }
 
-    for (let i = 0; i < lines.length; i++) {
-      const avail = stockSnaps[i].exists() ? Number(stockSnaps[i].data().weightGrams || 0) : 0;
-      const newGrams = avail - Number(lines[i].weightGrams || 0);
-      tx.set(doc(db, COL.stock, lines[i].itemId), {
-        itemId: lines[i].itemId,
+    // المخزون ومتوسط التكلفة: كتابة واحدة لكل صنف
+    for (const id of itemIds) {
+      const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const newGrams = avail - aggById[id].weightGrams;
+      const itemData = itemSnapById[id].exists() ? itemSnapById[id].data() : {};
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
         warehouseId: pur.warehouseId || "",
         weightGrams: newGrams,
         updatedAt: serverTimestamp()
       }, { merge: true });
-
-      // إلغاء الفاتورة بيرجّع متوسط التكلفة لحاله قبلها (بنشيل قيمة السطر)
-      const itemData = itemSnaps[i] && itemSnaps[i].exists() ? itemSnaps[i].data() : {};
+      // إلغاء الفاتورة بيرجّع متوسط التكلفة لحاله قبلها (بنشيل قيمة سطور الصنف)
       const valueBefore = stockValueOf(itemData, avail);
-      tx.set(doc(db, COL.items, lines[i].itemId),
-        costStateFields(itemData, newGrams, valueBefore - Number(lines[i].totalPiastres || 0)),
+      tx.set(doc(db, COL.items, id),
+        costStateFields(itemData, newGrams, valueBefore - aggById[id].valuePiastres),
         { merge: true });
+    }
+
+    // حركة خروج لكل سطر (كارت الصنف بيفضل سطر بسطر)
+    for (let i = 0; i < lines.length; i++) {
       tx.set(doc(collection(db, COL.itemMoves)), {
         itemId: lines[i].itemId,
         itemName: lines[i].itemName,
@@ -1045,6 +1087,198 @@ export async function cancelPurchase({ purchaseId, reason }, user) {
   });
 }
 
+// ============================================================
+// المرتجعات — رجوع بضاعة من فاتورة بيع (كلي أو جزئي)
+// • المخزون بيرجع بوزنه وتكلفته وقت البيع (فمتوسط التكلفة مبيتغيّرش بالمرتجع).
+// • رصيد العميل بيتخصم الأول، والباقي بيرجع كاش من الخزنة.
+// • كل سطر في الفاتورة بيسجل اللي اترجع منه، فمينفعش يترجع نفس الوزن مرتين.
+// ============================================================
+export async function returnSale({ saleId, items, reason, user }) {
+  if (!reason || !reason.trim()) throw new Error("اكتب سبب المرتجع.");
+  if (!items || !items.length) throw new Error("حدد كمية في سطر واحد على الأقل.");
+  const linesSnap = await getDocs(collection(db, COL.sales, saleId, "lines"));
+  const lineIds = linesSnap.docs.map((d) => d.id);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return runTransaction(db, async (tx) => {
+    // ---------- 1) القراءات ----------
+    const saleRef = doc(db, COL.sales, saleId);
+    const saleSnap = await tx.get(saleRef);
+    if (!saleSnap.exists()) throw new Error("الفاتورة مش موجودة.");
+    const sale = saleSnap.data();
+    if (sale.status === "cancelled") throw new Error("الفاتورة ملغية — مينفعش يترجع عليها.");
+
+    const lineSnapById = {};
+    for (const id of lineIds) lineSnapById[id] = await tx.get(doc(db, COL.sales, saleId, "lines", id));
+
+    const customerRef = sale.customerId ? doc(db, COL.customers, sale.customerId) : null;
+    const customerSnap = customerRef ? await tx.get(customerRef) : null;
+    const cashRef = doc(db, COL.meta, "cashBox");
+    const cashSnap = await tx.get(cashRef);
+    const counterRef = doc(db, COL.meta, "counters");
+    const counterSnap = await tx.get(counterRef);
+
+    // ---------- 2) تحقق وتجميع ----------
+    const perItem = {};
+    const retLines = [];
+    let total = 0;
+    for (const req of items) {
+      const snap = lineSnapById[req.lineId];
+      if (!snap || !snap.exists()) throw new Error("سطر الفاتورة مش موجود — افتح الفاتورة من جديد.");
+      const line = snap.data();
+      const lineWeight = Number(line.weightGrams || 0);
+      const already = Number(line.returnedWeightGrams || 0);
+      const left = lineWeight - already;
+      const want = Math.round(Number(req.weightGrams) || 0);
+      if (want <= 0) continue;
+      if (left <= 0) throw new Error("سطر " + line.itemName + " اترجع بالكامل قبل كده.");
+      if (want > left) {
+        throw new Error("الكمية أكبر من المتبقي في " + line.itemName + ". المتبقي " + (left / 1000).toFixed(2) + " كجم.");
+      }
+      const amount = valueOfWeight(want, Number(line.kiloPricePiastres || 0));
+      const costBack = Number(line.costPiastres || 0) && lineWeight
+        ? Math.round((Number(line.costPiastres) * want) / lineWeight)
+        : valueOfWeight(want, Number(line.costKiloPiastres || 0));
+      total += amount;
+      const agg = perItem[line.itemId] || (perItem[line.itemId] = { weightGrams: 0, costPiastres: 0 });
+      agg.weightGrams += want;
+      agg.costPiastres += costBack;
+      retLines.push({
+        lineId: req.lineId,
+        itemId: line.itemId,
+        itemName: line.itemName,
+        itemCode: line.itemCode,
+        sackWeightGrams: Number(line.sackWeightGrams || 0),
+        weightGrams: want,
+        amountPiastres: amount,
+        costPiastres: costBack
+      });
+    }
+    if (!retLines.length) throw new Error("مفيش كميات في المرتجع.");
+
+    const itemIds = Object.keys(perItem);
+    const itemSnapById = {};
+    const stockSnapById = {};
+    for (const id of itemIds) {
+      itemSnapById[id] = await tx.get(doc(db, COL.items, id));
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
+    }
+
+    // رصيد العميل الأول، والباقي كاش من الخزنة
+    const balBefore = customerSnap && customerSnap.exists() ? Number(customerSnap.data().balancePiastres || 0) : 0;
+    const balanceOffset = Math.min(Math.max(balBefore, 0), total);
+    const cashRefund = total - balanceOffset;
+    const cashBalance = Number((cashSnap.exists() && cashSnap.data().balancePiastres) || 0);
+    if (cashRefund > 0 && cashRefund > cashBalance) {
+      throw new Error(
+        "الخزنة مفيهاش كفاية لرد " + (cashRefund / 100).toFixed(2) + " ج.م. الموجود " + (cashBalance / 100).toFixed(2) + " ج.م."
+      );
+    }
+
+    // ---------- 3) الكتابة ----------
+    const seq = ((counterSnap.exists() && counterSnap.data().return) || 0) + 1;
+    const returnNo = "R-" + String(seq).padStart(4, "0");
+    tx.set(counterRef, { return: seq }, { merge: true });
+
+    const returnRef = doc(collection(db, COL.returns));
+    tx.set(returnRef, {
+      returnNo,
+      saleId,
+      invoiceNo: sale.invoiceNo || "",
+      customerId: sale.customerId || "",
+      customerName: sale.customerName || "",
+      date: today,
+      lines: retLines,
+      totalPiastres: total,
+      balanceOffsetPiastres: balanceOffset,
+      cashRefundPiastres: cashRefund,
+      reason: reason.trim(),
+      createdBy: user.uid,
+      createdByName: user.name || "",
+      createdByEmail: user.email || "",
+      createdAt: serverTimestamp()
+    });
+
+    // كل سطر بيسجل اللي اترجع منه (منع التكرار)
+    for (const rl of retLines) {
+      const line = lineSnapById[rl.lineId].data();
+      tx.update(doc(db, COL.sales, saleId, "lines", rl.lineId), {
+        returnedWeightGrams: Number(line.returnedWeightGrams || 0) + rl.weightGrams,
+        returnedPiastres: Number(line.returnedPiastres || 0) + rl.amountPiastres,
+        lastReturnedAt: today,
+        lastReturnedBy: user.name || user.email || ""
+      });
+    }
+    tx.update(saleRef, {
+      returnedPiastres: Number(sale.returnedPiastres || 0) + total,
+      lastReturnedAt: today
+    });
+
+    // المخزون + قيمة المخزون (بتكلفة وقت البيع)
+    for (const id of itemIds) {
+      const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const itemData = itemSnapById[id].exists() ? itemSnapById[id].data() : {};
+      const newGrams = avail + perItem[id].weightGrams;
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
+        warehouseId: (stockSnapById[id].exists() && stockSnapById[id].data().warehouseId) || "",
+        weightGrams: newGrams,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      const valueBefore = stockValueOf(itemData, avail);
+      tx.set(doc(db, COL.items, id),
+        costStateFields(itemData, newGrams, valueBefore + perItem[id].costPiastres),
+        { merge: true });
+    }
+
+    // حركة دخول لكل سطر في كارت الصنف
+    for (const rl of retLines) {
+      tx.set(doc(collection(db, COL.itemMoves)), {
+        itemId: rl.itemId,
+        itemName: rl.itemName,
+        itemCode: rl.itemCode,
+        date: today,
+        type: "in",
+        weightGrams: rl.weightGrams,
+        kiloPricePiastres: 0,
+        valuePiastres: rl.amountPiastres,
+        refId: returnRef.id,
+        refNo: returnNo,
+        note: "مرتجع من فاتورة " + (sale.invoiceNo || ""),
+        createdBy: user.uid,
+        createdByName: user.name || "",
+        createdByEmail: user.email || "",
+        createdAt: serverTimestamp()
+      });
+    }
+
+    // رصيد العميل
+    if (customerRef && customerSnap && customerSnap.exists() && balanceOffset > 0) {
+      tx.update(customerRef, { balancePiastres: balBefore - balanceOffset });
+    }
+
+    // كاش راجع للعميل
+    if (cashRefund > 0) {
+      tx.set(cashRef, { balancePiastres: cashBalance - cashRefund }, { merge: true });
+      tx.set(doc(collection(db, COL.cash)), {
+        date: today,
+        direction: "out",
+        amountPiastres: cashRefund,
+        kind: "return",
+        refId: returnRef.id,
+        refNo: returnNo,
+        note: "مرتجع فاتورة " + (sale.invoiceNo || "") + " — " + (sale.customerName || ""),
+        createdBy: user.uid,
+        createdByName: user.name || "",
+        createdByEmail: user.email || "",
+        createdAt: serverTimestamp()
+      });
+    }
+
+    return { ok: true, returnNo, total, balanceOffset, cashRefund };
+  });
+}
+
 // إلغاء فاتورة بيع
 export async function cancelSale({ saleId, reason }, user) {
   if (!reason || !reason.trim()) throw new Error("اكتب سبب الإلغاء.");
@@ -1068,29 +1302,48 @@ export async function cancelSale({ saleId, reason }, user) {
       const ls = await tx.get(doc(db, COL.sales, saleId, "lines", id));
       if (ls.exists()) lines.push(ls.data());
     }
-    const stockSnaps = [];
-    for (const l of lines) stockSnaps.push(await tx.get(doc(db, COL.stock, l.itemId)));
-    const itemSnaps = [];
-    for (const l of lines) itemSnaps.push(await tx.get(doc(db, COL.items, l.itemId)));
+    // لو فيه مرتجع على الفاتورة، الإلغاء هيرجّع نفس الكمية مرتين — نرجّع الباقي بدل الإلغاء
+    if (lines.some((l) => Number(l.returnedWeightGrams || 0) > 0)) {
+      throw new Error("الفاتورة فيها مرتجعات — ارجع باقي الكمية من صفحة المرتجعات بدل الإلغاء.");
+    }
+    const itemIds = [...new Set(lines.map((l) => l.itemId))];
+    const stockSnapById = {};
+    const itemSnapById = {};
+    for (const id of itemIds) {
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
+      itemSnapById[id] = await tx.get(doc(db, COL.items, id));
+    }
 
-    for (let i = 0; i < lines.length; i++) {
-      const avail = stockSnaps[i].exists() ? Number(stockSnaps[i].data().weightGrams || 0) : 0;
-      const newGrams = avail + Number(lines[i].weightGrams || 0);
-      tx.set(doc(db, COL.stock, lines[i].itemId), {
-        itemId: lines[i].itemId,
-        warehouseId: (stockSnaps[i].exists() && stockSnaps[i].data().warehouseId) || "",
+    // سطور الصنف الواحد بتتجمع قبل الكتابة، عشان مايكتبوش فوق بعض
+    const aggById = {};
+    for (const l of lines) {
+      const itemData = itemSnapById[l.itemId] && itemSnapById[l.itemId].exists() ? itemSnapById[l.itemId].data() : {};
+      const backCost = Number(l.costPiastres || 0) || valueOfWeight(Number(l.weightGrams || 0), avgCostOf(itemData));
+      const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, valuePiastres: 0 });
+      agg.weightGrams += Number(l.weightGrams || 0);
+      agg.valuePiastres += backCost;
+    }
+
+    // المخزون ومتوسط التكلفة: كتابة واحدة لكل صنف
+    for (const id of itemIds) {
+      const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const newGrams = avail + aggById[id].weightGrams;
+      const itemData = itemSnapById[id] && itemSnapById[id].exists() ? itemSnapById[id].data() : {};
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
+        warehouseId: (stockSnapById[id].exists() && stockSnapById[id].data().warehouseId) || "",
         weightGrams: newGrams,
         updatedAt: serverTimestamp()
       }, { merge: true });
-
       // بنرجّع قيمة البضاعة اللي رجعت للمخزن بنفس تكلفتها وقت البيع
-      const itemData = itemSnaps[i] && itemSnaps[i].exists() ? itemSnaps[i].data() : {};
-      const backCost = Number(lines[i].costPiastres || 0) ||
-        valueOfWeight(Number(lines[i].weightGrams || 0), avgCostOf(itemData));
       const valueBefore = stockValueOf(itemData, avail);
-      tx.set(doc(db, COL.items, lines[i].itemId),
-        costStateFields(itemData, newGrams, valueBefore + backCost),
+      tx.set(doc(db, COL.items, id),
+        costStateFields(itemData, newGrams, valueBefore + aggById[id].valuePiastres),
         { merge: true });
+    }
+
+    // حركة دخول لكل سطر (كارت الصنف)
+    for (let i = 0; i < lines.length; i++) {
       tx.set(doc(collection(db, COL.itemMoves)), {
         itemId: lines[i].itemId,
         itemName: lines[i].itemName,

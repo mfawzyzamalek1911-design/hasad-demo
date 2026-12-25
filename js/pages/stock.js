@@ -158,17 +158,26 @@ export async function render(el, ctx) {
                 ? `<span class="pill warn">تحت الحد (${num(r.minSacks)})</span>`
                 : '<span class="pill ok">متاح</span>';
             return `<tr class="click ${r.low ? "lowrow" : ""}" data-row="${r.id}" title="اضغط تفتح كارت الصنف">
-              <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small></td>
+              <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small><span class="m-pill">${chip}</span></td>
               <td class="wh" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
-              <td class="num"><b class="sacks">${r.sacks.toFixed(2)}</b> <small class="unit">شكارة</small><small class="kgsub">${kg(r.weightGrams)} كجم</small></td>
+              <td class="num"><b class="sacks">${r.sacks.toFixed(2)}</b> <small class="unit">شكارة</small><small class="kgsub">${kg(r.weightGrams)} كجم</small><small class="m-sale">بيع ${saleKilo ? money(saleKilo) : "—"} / كيلو</small></td>
               <td class="num">${money(avg)}</td>
               <td class="num">${saleKilo ? money(saleKilo) : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
               <td class="num">${money(r.value)} <small class="unit">ج.م</small></td>
               <td>${chip}</td>
-              <td style="white-space:nowrap">
-                <button class="mini" data-price="${r.id}"><span class="lg">تعديل السعر</span><span class="sm">سعر</span></button>
-                <button class="mini" data-edit="${r.id}"><span class="lg">تعديل الصنف</span><span class="sm">صنف</span></button>
-                <button class="mini" data-open-card="${r.id}"><span class="lg">كارت الصنف</span><span class="sm">كارت</span></button>
+              <td class="acts">
+                <button class="mini" data-price="${r.id}" title="تعديل السعر" aria-label="تعديل السعر">
+                  <span class="lg">تعديل السعر</span>
+                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.6 12 21.2l-9.2-9.2V4h8l9.8 8.6z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>
+                </button>
+                <button class="mini" data-edit="${r.id}" title="تعديل الصنف" aria-label="تعديل الصنف">
+                  <span class="lg">تعديل الصنف</span>
+                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>
+                </button>
+                <button class="mini" data-open-card="${r.id}" title="كارت الصنف" aria-label="كارت الصنف">
+                  <span class="lg">كارت الصنف</span>
+                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><path d="M13.5 10.5h5M13.5 14h4"/></svg>
+                </button>
               </td>
             </tr>`;
           }).join("")}

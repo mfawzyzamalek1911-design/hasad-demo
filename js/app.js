@@ -13,6 +13,7 @@ import * as home from "./pages/home.js";
 import * as purchases from "./pages/purchases.js";
 import * as stock from "./pages/stock.js";
 import * as sales from "./pages/sales.js";
+import * as returns from "./pages/returns.js";
 import * as partners from "./pages/partners.js";
 import * as cash from "./pages/cash.js";
 import * as reports from "./pages/reports.js";
@@ -24,6 +25,7 @@ const PAGES = {
   purchases: { title: "المشتريات", doc: "المشتريات — استلام فواتير", render: purchases.render },
   stock: { title: "المخزون", doc: "المخزون — أرصدة الأصناف", render: stock.render },
   sales: { title: "البيع", doc: "البيع — فواتير العملاء", render: sales.render },
+  returns: { title: "المرتجعات", doc: "البيع — المرتجعات", render: returns.render },
   suppliers: { title: "الموردين الموجودين", doc: "الموردين — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "suppliers") },
   "supplier-new": { title: "إضافة مورد جديد", doc: "الموردين — إضافة مورد جديد", render: (el, ctx) => partners.render(el, ctx, "suppliers", { openForm: true }) },
   customers: { title: "العملاء", doc: "العملاء — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "customers") },

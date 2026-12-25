@@ -729,17 +729,18 @@ export async function render(el, ctx) {
           <div><dt>سجّلها</dt><dd>${esc(p.createdByName || "—")}</dd></div>
           <div><dt>وقت التسجيل</dt><dd>${fmtDateTime(p.createdAt)}</dd></div>
         </dl>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="doc-lines plines">
           <thead><tr><th>الصنف</th><th style="width:70px">شكارة</th><th style="width:100px">الوزن</th>
             <th style="width:100px">سعر الشكارة</th><th style="width:90px">سعر الكيلو</th><th style="width:110px">الإجمالي</th></tr></thead>
           <tbody>
             ${lines.map((l) => `<tr>
-              <td class="item-name">${esc(l.itemName)}<div class="cell-sub">${esc(l.itemCode)} · ${(l.serials || []).length ? "سيريال: " + esc(l.serials.join("، ")) : (l.noSerials ? "بدون سيريال" : "سيريال: —")}</div></td>
-              <td class="num">${num(l.qtySacks)}</td>
-              <td class="num">${kg(l.weightGrams)}</td>
-              <td class="num">${money(l.sackPricePiastres)}</td>
-              <td class="num">${money(l.kiloPricePiastres)}</td>
-              <td class="total-cell">${money(l.totalPiastres)}</td>
+              <td class="item-name">${esc(l.itemName)}<div class="cell-sub nowrap">${esc(l.itemCode)} · ${(l.serials || []).length ? "سيريال: " + esc(l.serials.join("، ")) : (l.noSerials ? "بدون سيريال" : "سيريال: —")}</div>
+                <div class="m-sub">${num(l.qtySacks)} شكارة · ${kg(l.weightGrams)} كجم · ${money(l.sackPricePiastres)} / شكارة · ${money(l.kiloPricePiastres)} / كيلو</div></td>
+              <td class="num" data-l="شكارة">${num(l.qtySacks)}</td>
+              <td class="num" data-l="الوزن (كجم)">${kg(l.weightGrams)}</td>
+              <td class="num" data-l="سعر الشكارة">${money(l.sackPricePiastres)}</td>
+              <td class="num" data-l="سعر الكيلو">${money(l.kiloPricePiastres)}</td>
+              <td class="total-cell" data-l="الإجمالي">${money(l.totalPiastres)}</td>
             </tr>`).join("")}
           </tbody>
         </table></div>

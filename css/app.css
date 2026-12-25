@@ -315,6 +315,8 @@ textarea.input{height:auto;padding:9px 11px;resize:vertical;line-height:1.7}
 .modal-head .x{background:none;border:0;color:var(--ink-3);padding:4px;border-radius:6px}
 .modal-head .x:hover{background:var(--surface-2)}
 .modal-body{padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:13px}
+/* جداول الفواتير جوه المودال ميتضغطوش لسطور مقصوصة */
+.modal-body .table-wrap{flex:0 0 auto}
 .modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:13px 18px;border-top:1px solid var(--line-2);background:var(--surface-2)}
 
 /* ---------------- تنبيهات ---------------- */
@@ -711,36 +713,68 @@ tbody tr.mark{background:var(--warn-bg)}
 .itable tr.lowrow .sacks{color:var(--amber)}
 .itable td .mini{padding:0 8px;font-size:10.5px;height:26px}
 .itable .pill{white-space:nowrap;font-size:10px;padding:3px 8px}
-.itable .mini .sm{display:none}
+.itable .mini .i{display:none}
+.itable .m-pill,.itable .m-sale{display:none}
 @media(max-width:760px){
   .itable th:nth-child(2),.itable td:nth-child(2){display:none}
   .itable th:nth-child(4),.itable td:nth-child(4){display:none}
-  .itable .mini .lg{display:none}
-  .itable .mini .sm{display:inline}
   .itable td .mini{padding:0 7px}
 }
-@media(max-width:560px){
-  .itable th:nth-child(6),.itable td:nth-child(6){display:none}
-  .itable .wh{display:none}
-}
-/* ---------------- كروت الأصناف ---------------- */
-.igrid{grid-template-columns:repeat(auto-fill,minmax(252px,1fr))}
-.icard{gap:8px}
-.icard .pc-head{align-items:flex-start}
-.icard .pc-bal .v{font-size:17px}
-.icard .pc-sub{font-size:10.5px;color:var(--ink-3);margin-top:-6px;text-align:left;direction:ltr;padding-right:2px}
-.icard .pc-rows{display:flex;flex-direction:column;gap:4px;font-size:11.5px}
-.icard .pc-rows > div{display:flex;justify-content:space-between;gap:8px}
-.icard .pc-rows span{color:var(--ink-3)}
-.icard .pc-rows b{font-variant-numeric:tabular-nums;font-weight:700}
-.icard .pc-rows b small{font-weight:400;color:var(--ink-3)}
-.icard .pc-actions{gap:5px}
-.icard .pc-actions .mini{flex:1;justify-content:center;padding:0 6px;font-size:10.5px}
-.icard.low{border-color:var(--amber);background:var(--warn-bg)}
-.icard.low .pc-bal{background:var(--amber-soft);color:var(--amber)}
-.pcard .pc-bal.warn{background:var(--amber-soft);color:var(--amber)}
-@media(max-width:560px){.igrid{grid-template-columns:1fr}}
 
+/* ===== الموبايل: الأصناف بسطور مريحة وأزرار أيقونات تلمسها بإيدك ===== */
+@media(max-width:560px){
+  .itable th:nth-child(5),.itable td:nth-child(5),
+  .itable th:nth-child(6),.itable td:nth-child(6),
+  .itable th:nth-child(7),.itable td:nth-child(7){display:none}
+  .itable .wh{display:none}
+  .itable thead th{font-size:10.5px;padding:9px 8px}
+  .itable tbody td{padding:11px 8px}
+  .itable .item-name{font-size:13px;min-width:0}
+  .itable .m-pill{display:inline-block;margin-top:5px}
+  .itable .m-pill .pill{font-size:9.5px;padding:2px 7px}
+  .itable .m-sale{display:block;margin-top:3px;font-size:10px;color:var(--ink-3);font-weight:400}
+  .itable .acts{white-space:nowrap}
+  .itable td .mini{
+    width:40px;height:40px;padding:0;border-radius:10px;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .itable td .mini + .mini{margin-right:4px}
+  .itable .mini .lg{display:none}
+  .itable .mini .i{display:block}
+  /* شريط الفلاتر: صف مرتب بدل اللف العشوائي */
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:stretch}
+  .filters .search{grid-column:1 / -1;min-width:0;height:40px}
+  .filters .sel{min-width:0;width:100%;height:40px}
+  .filters .btn{width:100%;height:40px;justify-content:center}
+  .head-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .head-actions .btn{width:100%;height:42px;justify-content:center}
+  .head-actions .btn.primary{grid-column:1 / -1}
+  /* أزرار المودال (طباعة / إلغاء / إغلاق) بحجم إصبع */
+  .modal-foot{display:flex;flex-wrap:wrap;gap:8px}
+  .modal-foot .btn{flex:1 1 auto;min-width:calc(50% - 4px);height:42px;justify-content:center}
+}
+
+/* ===== فاتورة على الموبايل: عمودين بس، والباقي سطر صغير تحت اسم الصنف ===== */
+.doc-lines .m-sub{display:none}
+@media(max-width:560px){
+  .doc-lines thead th:nth-child(2),.doc-lines thead th:nth-child(3),
+  .doc-lines tbody td:nth-child(2),.doc-lines tbody td:nth-child(3){display:none}
+  /* فاتورة المشتريات فيها عمودين زيادة (سعر الشكارة وسعر الكيلو) */
+  .doc-lines.plines thead th:nth-child(4),.doc-lines.plines thead th:nth-child(5),
+  .doc-lines.plines tbody td:nth-child(4),.doc-lines.plines tbody td:nth-child(5){display:none}
+  .doc-lines .m-sub{display:block;margin-top:4px;font-size:10.5px;color:var(--ink-2);font-weight:500;line-height:1.7}
+  .doc-lines td.item-name{font-size:13px}
+  .doc-lines td.total-cell{font-weight:700;color:var(--accent-dk);font-size:13px}
+  .doc-lines .cell-sub{font-size:10px}
+}
+
+/* سجل المرتجعات على الموبايل: الأعمدة المهمة بس */
+@media(max-width:560px){
+  .rlog thead th:nth-child(2),.rlog tbody td:nth-child(2),
+  .rlog thead th:nth-child(5),.rlog tbody td:nth-child(5),
+  .rlog thead th:nth-child(7),.rlog tbody td:nth-child(7),
+  .rlog thead th:nth-child(8),.rlog tbody td:nth-child(8){display:none}
+}
 
 /* ---------------- لوحة الفاتورة الحالية (لون مميز) ---------------- */
 .invoice-panel .card{background:var(--inv-bg);border:1px solid var(--inv-line);box-shadow:0 12px 32px -24px rgba(13,33,26,.55)}

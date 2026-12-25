@@ -212,11 +212,17 @@ service cloud.firestore {
         && request.resource.data.netPiastres == request.resource.data.subtotalPiastres - request.resource.data.discountPiastres
         && (request.resource.data.paymentType == 'cash'
             || (str(request.resource.data.customerId, 100) && request.resource.data.customerId.size() > 0));
-      allow update: if canUse()
-        && request.resource.data.status == 'cancelled'
-        && resource.data.status == 'active'
-        && request.resource.data.cancelledBy == request.auth.uid
-        && request.resource.data.cancelReason is string;
+      // الإلغاء، أو تحديث حقول المرتجعات (المبلغ اللي اترجع من الفاتورة)
+      allow update: if canUse() && (
+        (request.resource.data.status == 'cancelled'
+          && resource.data.status == 'active'
+          && request.resource.data.cancelledBy == request.auth.uid
+          && request.resource.data.cancelReason is string)
+        ||
+        (request.resource.data.status == resource.data.status
+          && request.resource.data.returnedPiastres is int
+          && request.resource.data.returnedPiastres >= resource.data.get('returnedPiastres', 0))
+      );
       allow delete: if false;
 
       match /lines/{lineId} {
@@ -226,8 +232,29 @@ service cloud.firestore {
           && grams(request.resource.data.weightGrams) && request.resource.data.weightGrams > 0
           && money(request.resource.data.kiloPricePiastres)
           && money(request.resource.data.totalPiastres);
-        allow update, delete: if false;
+        // تحديث سطر البيع مسموح بس لتسجيل المرتجع عليه (ومش أكتر من وزنه)
+        allow update: if canUse()
+          && request.resource.data.returnedWeightGrams is int
+          && request.resource.data.returnedWeightGrams >= resource.data.get('returnedWeightGrams', 0)
+          && request.resource.data.returnedWeightGrams <= resource.data.weightGrams
+          && request.resource.data.returnedPiastres is int
+          && request.resource.data.returnedPiastres >= resource.data.get('returnedPiastres', 0);
+        allow delete: if false;
       }
+    }
+
+    // ---------- المرتجعات ----------
+    match /returns/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && str(request.resource.data.returnNo, 30)
+        && str(request.resource.data.saleId, 100)
+        && str(request.resource.data.date, 10)
+        && money(request.resource.data.totalPiastres) && request.resource.data.totalPiastres > 0
+        && money(request.resource.data.balanceOffsetPiastres)
+        && money(request.resource.data.cashRefundPiastres)
+        && str(request.resource.data.reason, 300);
+      allow update, delete: if false;
     }
 
     // ---------- الدفعات ----------
@@ -246,7 +273,7 @@ service cloud.firestore {
       allow read: if canUse();
       allow create: if canUse()
         && request.resource.data.direction in ['in', 'out']
-        && request.resource.data.kind in ['purchase', 'sale', 'payment', 'manual', 'cancel']
+        && request.resource.data.kind in ['purchase', 'sale', 'payment', 'manual', 'cancel', 'return']
         && money(request.resource.data.amountPiastres) && request.resource.data.amountPiastres > 0
         && str(request.resource.data.date, 10)
         && str(request.resource.data.note, 400);
