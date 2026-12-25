@@ -1,264 +1,334 @@
 // ============================================================
-// نقطة تشغيل البرنامج — النسخة التجريبية
-//
-// مفيش تسجيل دخول ولا Firebase: البرنامج بيدخل مباشرة بمستخدم
-// تجريبي بصلاحية مدير، والبيانات بتبدأ فاضية تمامًا من غير أي
-// سجلات أو بيانات وهمية.
+// نقطة البداية: تسجيل الدخول، القائمة الجانبية، والتنقل بين الصفحات.
 // ============================================================
 
-import { auth, DEMO_UID } from "./localdb.js";
-import { ADMIN_PERMISSIONS } from "./db.js";
-import { state, onStoreChange, startSubscriptions, hasPermission } from "./store.js";
-import { icons } from "./icons.js";
-import { esc, toast, translateDbError } from "./ui.js";
-import { resetDemoData } from "./seed.js";
+import { mode } from "./config.js";
+import {
+  db, COL, auth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
+  setPersistence, browserLocalPersistence, doc, getDoc, createUserWithEmailAndPassword
+} from "./db.js";
+import { toast, toastError, esc, initials } from "./util.js";
 
-import { renderHome } from "./views/home.js";
-import { renderPurchases } from "./views/purchases.js";
-import { renderStock } from "./views/stock.js";
-import { renderSales } from "./views/sales.js";
-import { renderSuppliers, renderCustomers } from "./views/parties.js";
-import { renderCashbox } from "./views/cashbox.js";
-import { renderReports } from "./views/reports.js";
-import { renderSettings } from "./views/settings.js";
+import * as home from "./pages/home.js";
+import * as purchases from "./pages/purchases.js";
+import * as stock from "./pages/stock.js";
+import * as sales from "./pages/sales.js";
+import * as partners from "./pages/partners.js";
+import * as cash from "./pages/cash.js";
+import * as reports from "./pages/reports.js";
+import * as settings from "./pages/settings.js";
 
-const NAV_ITEMS = [
-  { id: "home", label: "الرئيسية", icon: icons.home },
-  { id: "purchases", label: "المشتريات", icon: icons.purchases },
-  { id: "stock", label: "المخزون", icon: icons.stock },
-  { id: "sales", label: "البيع", icon: icons.sales },
-  { id: "suppliers", label: "الموردين", icon: icons.suppliers },
-  { id: "customers", label: "العملاء", icon: icons.customers },
-  { id: "cashbox", label: "الخزنة", icon: icons.cashbox },
-  { id: "reports", label: "التقارير", icon: icons.reports },
-  { id: "settings", label: "الإعدادات", icon: icons.settings }
-];
-
-const RENDERERS = {
-  home: renderHome,
-  purchases: renderPurchases,
-  stock: renderStock,
-  sales: renderSales,
-  suppliers: renderSuppliers,
-  customers: renderCustomers,
-  cashbox: renderCashbox,
-  reports: renderReports,
-  settings: renderSettings
+// كل صفحة في النظام: الاسم اللي في القائمة → العنوان + دالة الرسم
+const PAGES = {
+  home: { title: "الرئيسية", doc: "الرئيسية — نظرة سريعة", render: home.render },
+  purchases: { title: "المشتريات", doc: "المشتريات — استلام فواتير", render: purchases.render },
+  stock: { title: "المخزون", doc: "المخزون — أرصدة الأصناف", render: stock.render },
+  sales: { title: "البيع", doc: "البيع — فواتير العملاء", render: sales.render },
+  suppliers: { title: "الموردين الموجودين", doc: "الموردين — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "suppliers") },
+  "supplier-new": { title: "إضافة مورد جديد", doc: "الموردين — إضافة مورد جديد", render: (el, ctx) => partners.render(el, ctx, "suppliers", { openForm: true }) },
+  customers: { title: "العملاء", doc: "العملاء — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "customers") },
+  cash: { title: "الخزنة", doc: "الخزنة — الوارد والمنصرف", render: cash.render },
+  reports: { title: "التقارير", doc: "التقارير — مبيعات ومشتريات ومخزون", render: reports.render },
+  settings: { title: "الإعدادات", doc: "الإعدادات — المستخدمين والصلاحيات", render: settings.render }
 };
 
-let currentRoute = "home";
-let shellMounted = false;
-let renderTimer = null;
+// حالة التطبيق
+const state = {
+  profile: null,
+  currentPage: "home",
+  cleanup: null // دالة تنظيف الصفحة الحالية (بإلغاء اشتراكات onSnapshot)
+};
 
-function routeFromHash() {
-  const h = (window.location.hash || "").replace(/^#\/?/, "").trim();
-  return RENDERERS[h] ? h : "home";
-}
+const $ = (sel) => document.querySelector(sel);
 
-function navigate(route) {
-  if (!RENDERERS[route]) route = "home";
-  currentRoute = route;
-  if (window.location.hash !== `#${route}`) {
-    window.location.hash = `#${route}`;
+// ============================================================
+// تسجيل الدخول
+// ============================================================
+function showLoginMessage(text, ok = false) {
+  const box = $("#login-msg");
+  if (!text) {
+    box.classList.add("hidden");
+    return;
   }
-  updateNavActive();
-  toggleDrawer(false);
-  renderCurrentScreen();
+  box.textContent = text;
+  box.classList.toggle("ok", ok);
+  box.classList.remove("hidden");
 }
 
-function updateNavActive() {
-  document.querySelectorAll("[data-sidebar-nav]").forEach((btn) => {
-    const id = btn.getAttribute("data-sidebar-nav");
-    btn.classList.toggle("active", id === currentRoute);
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#login-email").value.trim();
+  const pass = $("#login-pass").value;
+  const btn = $("#login-btn");
+  showLoginMessage("");
+  btn.disabled = true;
+  btn.textContent = "جاري الدخول…";
+  try {
+    await setPersistence(auth, browserLocalPersistence); // يفضل مسجل دخول لو قفل المتصفح
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (err) {
+    const { arabicError } = await import("./util.js");
+    showLoginMessage(arabicError(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "دخول";
+  }
+});
+
+// ---------- التبديل بين الدخول وإنشاء الحساب ----------
+$("#to-signup").addEventListener("click", () => {
+  $("#signup-form").classList.remove("hidden");
+  $("#login-form").classList.add("hidden");
+  $("#signup-link").classList.add("hidden");
+  showLoginMessage("");
+  $("#su-email").focus();
+});
+$("#to-login").addEventListener("click", () => {
+  $("#signup-form").classList.add("hidden");
+  $("#login-form").classList.remove("hidden");
+  $("#signup-link").classList.remove("hidden");
+  showSignupMessage("");
+});
+
+function showSignupMessage(text, ok = false) {
+  const box = $("#signup-msg");
+  if (!text) { box.classList.add("hidden"); return; }
+  box.textContent = text;
+  box.classList.toggle("ok", ok);
+  box.classList.remove("hidden");
+}
+
+// إنشاء حساب المدير (أول مرة)
+$("#signup-fields").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("#su-email").value.trim();
+  const pass = $("#su-pass").value;
+  const pass2 = $("#su-pass2").value;
+  const btn = $("#su-btn");
+  showSignupMessage("");
+  if (!email) return showSignupMessage("اكتب البريد الإلكتروني.");
+  if (pass.length < 6) return showSignupMessage("كلمة السر لازم تكون 6 حروف أو أرقام على الأقل.");
+  if (pass !== pass2) return showSignupMessage("كلمة السر والتأكيد مش زي بعض.");
+  btn.disabled = true;
+  btn.textContent = "جاري إنشاء الحساب…";
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    await createUserWithEmailAndPassword(auth, email, pass);
+    // onAuthStateChanged هيكمل الشغل: بيشوف الإيميل ده صاحب المشروع ولا لأ
+  } catch (err) {
+    const { arabicError } = await import("./util.js");
+    showSignupMessage(arabicError(err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "إنشاء الحساب والدخول";
+  }
+});
+
+$("#logout-btn").addEventListener("click", async () => {
+  await signOut(auth);
+  location.hash = "";
+});
+
+// ============================================================
+// الوضع الليلي: زر في الشريط العلوي + حفظ الاختيار
+// (الاختيار الأول بيتحدد من إعداد الجهاز في index.html)
+// ============================================================
+const THEME_KEY = "hasad-theme";
+const SUN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
+const MOON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A8.5 8.5 0 1111.2 3a6.5 6.5 0 009.8 9.8z"/></svg>';
+
+function applyThemeIcon() {
+  const btn = document.getElementById("theme-btn");
+  if (!btn) return;
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  btn.innerHTML = dark ? SUN : MOON;
+  const label = dark ? "الوضع النهاري" : "الوضع الليلي";
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("title", label);
+}
+
+const themeBtn = document.getElementById("theme-btn");
+if (themeBtn) {
+  themeBtn.addEventListener("click", () => {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    const next = dark ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* التخزين مش متاح */ }
+    applyThemeIcon();
   });
 }
+applyThemeIcon();
 
-function toggleDrawer(open) {
-  document.getElementById("sidebar-panel")?.classList.toggle("open", open);
-  document.getElementById("sidebar-overlay")?.classList.toggle("hidden", !open);
-}
-
-const ROUTE_PERMISSIONS = {
-  purchases: "canCreatePurchases",
-  sales: "canCreateSales",
-  cashbox: "canManageCashbox",
-  reports: "canViewReports"
-};
-
-function renderCurrentScreen() {
-  const view = document.getElementById("main-view");
-  if (!view) return;
-
-  const nameEl = document.getElementById("sidebar-user-name");
-  if (nameEl) nameEl.textContent = state.profile?.displayName || "مالك النشاط";
-  const storeEl = document.getElementById("sidebar-store-name");
-  if (storeEl) storeEl.textContent = state.storeInfo?.name || "حصاد";
-
-  const requiredPerm = ROUTE_PERMISSIONS[currentRoute];
-  if (requiredPerm && !hasPermission(requiredPerm)) {
-    view.innerHTML = `
-      <div class="border border-red-200 bg-red-50 p-6 text-center max-w-lg mx-auto mt-10">
-        <h2 class="text-base font-bold text-red-900">ليست لديك صلاحية لفتح هذه الصفحة</h2>
-      </div>
-    `;
+// ============================================================
+// مراقبة حالة الدخول
+// ============================================================
+onAuthStateChanged(auth, async (user) => {
+  // ---------- وضع الجهاز (mode = "trial"): من غير تسجيل دخول ----------
+  if (mode === "trial" && user) {
+    state.profile = { uid: user.uid, name: "المدير", email: "", role: "admin", active: true };
+    $("#login-screen").classList.add("hidden");
+    $("#app-screen").classList.remove("hidden");
+    const lo = document.getElementById("logout-btn");
+    if (lo) lo.style.display = "none";
+    paintUser();
+    navigate(location.hash.replace("#/", "") || "home");
     return;
   }
 
-  const fn = RENDERERS[currentRoute] || renderHome;
-  fn(view, navigate);
-}
-
-function scheduleRender(slice) {
-  if (currentRoute === "purchases" && ["users", "customers", "cashMovements", "cashBox"].includes(slice)) return;
-  if (currentRoute === "sales" && ["users", "suppliers", "purchaseReceipts", "cashMovements"].includes(slice)) return;
-  if (renderTimer) clearTimeout(renderTimer);
-  renderTimer = setTimeout(() => {
-    const activeTag = document.activeElement?.tagName;
-    if (
-      (currentRoute === "purchases" || currentRoute === "sales" || currentRoute === "stock") &&
-      (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") &&
-      slice !== "ready"
-    ) {
-      return;
+  if (!user) {
+    // مفيش حد مسجل → شاشة الدخول
+    stopPage();
+    state.profile = null;
+    $("#app-screen").classList.add("hidden");
+    $("#login-screen").classList.remove("hidden");
+    $("#login-pass").value = "";
+    // نرجّع شاشة الدخول لشكلها الطبيعي (لو كان فاتح فورم إنشاء الحساب)
+    const sf = document.getElementById("signup-form");
+    if (sf) {
+      sf.classList.add("hidden");
+      document.getElementById("login-form").classList.remove("hidden");
+      document.getElementById("signup-link").classList.remove("hidden");
+      document.getElementById("signup-msg").classList.add("hidden");
     }
-    renderCurrentScreen();
-  }, 60);
-}
+    return;
+  }
 
-function mountShell() {
-  const app = document.getElementById("app");
-  if (!app) return;
-  shellMounted = true;
-
-  app.innerHTML = `
-    <div class="min-h-screen flex bg-white">
-      <div id="sidebar-overlay" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
-
-      <aside id="sidebar-panel" class="sidebar-panel shrink-0 flex flex-col border-l border-forest-deep no-print">
-        <div class="px-5 py-5 border-b border-white/15 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-9 h-9 border border-white/30 bg-forest-muted flex items-center justify-center font-extrabold text-lg shrink-0">ح</div>
-            <div class="min-w-0">
-              <div id="sidebar-store-name" class="text-lg font-extrabold leading-tight truncate">${esc(
-                state.storeInfo?.name || "حصاد"
-              )}</div>
-              <div class="text-[11px] text-white/70">المخزون والمبيعات</div>
-            </div>
-          </div>
-          <button type="button" id="sidebar-close-btn" class="lg:hidden p-1 text-white/80 hover:text-white cursor-pointer" aria-label="إغلاق القائمة">
-            ${icons.close("w-5 h-5")}
-          </button>
-        </div>
-
-        <nav class="flex-1 py-3 overflow-y-auto" aria-label="القائمة الرئيسية">
-          ${NAV_ITEMS.map(
-            (item) => `
-            <button type="button" data-sidebar-nav="${item.id}" class="nav-item ${item.id === currentRoute ? "active" : ""}">
-              ${item.icon("w-5 h-5")}
-              <span>${esc(item.label)}</span>
-            </button>
-          `
-          ).join("")}
-        </nav>
-
-        <div class="p-4 border-t border-white/15 space-y-2.5">
-          <div class="min-w-0">
-            <div id="sidebar-user-name" class="text-sm font-bold text-white truncate">${esc(
-              state.profile?.displayName || "مالك النشاط"
-            )}</div>
-            <div class="text-[11px] text-white/70">مدير النظام</div>
-          </div>
-        </div>
-      </aside>
-
-      <div class="flex-1 min-w-0 flex flex-col bg-white">
-        <header class="lg:hidden flex items-center justify-between px-4 py-3 border-b border-surface-line bg-white sticky top-0 z-20 no-print">
-          <div class="flex items-center gap-2.5">
-            <button type="button" id="sidebar-open-btn" class="p-1.5 border border-surface-line text-forest cursor-pointer" aria-label="فتح القائمة">
-              ${icons.menu("w-5 h-5")}
-            </button>
-            <span class="text-lg font-extrabold text-forest">حصاد</span>
-          </div>
-          <button type="button" id="mobile-quick-sale" class="btn-primary text-xs py-1.5 px-3">بيع جديد</button>
-        </header>
-
-        <main id="main-view" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto"></main>
-      </div>
-    </div>
-  `;
-
-  document.querySelectorAll("[data-sidebar-nav]").forEach((btn) => {
-    btn.addEventListener("click", () => navigate(btn.getAttribute("data-sidebar-nav")));
-  });
-  document.getElementById("sidebar-open-btn")?.addEventListener("click", () => toggleDrawer(true));
-  document.getElementById("sidebar-close-btn")?.addEventListener("click", () => toggleDrawer(false));
-  document.getElementById("sidebar-overlay")?.addEventListener("click", () => toggleDrawer(false));
-  document.getElementById("mobile-quick-sale")?.addEventListener("click", () => navigate("sales"));
-
-  renderCurrentScreen();
-}
-
-// زر إعادة ضبط البيانات الموجود في شارة النسخة التجريبية
-function wireDemoBadge() {
-  const btn = document.getElementById("demo-reset");
-  if (!btn) return;
-  btn.addEventListener("click", async () => {
-    const ok = window.confirm(
-      "هيتم مسح كل البيانات اللي مسجلها في النسخة التجريبية والرجوع لبرنامج فاضي من جديد. تكمل؟"
+  // مين ده؟ (1) مستند في users  (2) أو مالك المشروع من config/owner
+  const who = await resolveProfile(user);
+  if (!who.profile) {
+    $("#app-screen").classList.add("hidden");
+    $("#login-screen").classList.remove("hidden");
+    showLoginMessage(
+      who.error === "stopped"
+        ? "حسابك موقوف. كلّم مدير النظام."
+        : "الحساب ده مش مدير النظام. الإيميل ده مش إيميل صاحب المشروع، أو لسه متضافش كمستخدم في النظام."
     );
-    if (!ok) return;
-    btn.disabled = true;
-    btn.textContent = "جارٍ الإرجاع…";
-    try {
-      await resetDemoData();
-      toast("تمت إعادة ضبط البيانات — البرنامج رجع فاضي.");
-      currentRoute = routeFromHash();
-      renderCurrentScreen();
-    } catch (err) {
-      console.error(err);
-      toast(translateDbError(err), "error");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "إعادة ضبط البيانات";
+    await signOut(auth);
+    return;
+  }
+  const profile = who.profile;
+
+  // تمام — نفتح التطبيق
+  state.profile = profile;
+  $("#login-screen").classList.add("hidden");
+  $("#app-screen").classList.remove("hidden");
+  paintUser();
+  navigate(location.hash.replace("#/", "") || "home");
+});
+
+// بتحدد مين المستخدم ده: مستند users أو مالك المشروع (config/owner)
+async function resolveProfile(user) {
+  try {
+    const snap = await getDoc(doc(db, COL.users, user.uid));
+    if (snap.exists()) {
+      const p = { id: snap.id, ...snap.data() };
+      if (p.active === false) return { error: "stopped" };
+      return { profile: { ...p, email: p.email || user.email } };
     }
-  });
+  } catch (err) {
+    if (err.code !== "permission-denied") throw err;
+  }
+  // القواعد ممكن تمنع قراءة users — بنجرب مالك المشروع
+  try {
+    const owner = await getDoc(doc(db, "config", "owner"));
+    if (owner.exists() && (owner.data().email || "").toLowerCase() === (user.email || "").toLowerCase()) {
+      return {
+        profile: {
+          id: user.uid,
+          name: owner.data().name || "المدير",
+          email: user.email,
+          role: "admin",
+          active: true
+        }
+      };
+    }
+  } catch (err) {
+    if (err.code !== "permission-denied") throw err;
+  }
+  return { error: "unknown" };
 }
 
-async function boot() {
-  const app = document.getElementById("app");
-  if (!app) return;
+function paintUser() {
+  const p = state.profile;
+  const roleText = p.role === "admin" ? "مدير النظام" : "مستخدم";
+  $("#sb-name").textContent = p.name || "مستخدم";
+  $("#sb-role").textContent = roleText;
+  $("#sb-avatar").textContent = initials(p.name || "م");
+  $("#sb-user-label").textContent = (p.name || "") + " — " + roleText;
+}
 
-  wireDemoBadge();
-
-  onStoreChange((slice) => {
-    if (shellMounted) scheduleRender(slice);
+// ============================================================
+// التنقل
+// ============================================================
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    navigate(btn.dataset.page);
+    document.body.classList.remove("nav-open");
   });
+});
 
-  window.addEventListener("hashchange", () => {
-    if (!shellMounted) return;
-    const next = routeFromHash();
-    if (next !== currentRoute) {
-      currentRoute = next;
-      updateNavActive();
-      renderCurrentScreen();
-    }
+$("#burger").addEventListener("click", () => document.body.classList.toggle("nav-open"));
+
+window.addEventListener("hashchange", () => {
+  const page = location.hash.replace("#/", "") || "home";
+  if (page !== state.currentPage) navigate(page, true);
+});
+
+function stopPage() {
+  if (typeof state.cleanup === "function") {
+    try { state.cleanup(); } catch (e) { console.error(e); }
+  }
+  state.cleanup = null;
+}
+
+export async function navigate(page, fromHash = false) {
+  if (!state.profile) return;
+  const def = PAGES[page] || PAGES.home;
+  state.currentPage = page;
+  if (!fromHash) location.hash = "#/" + page;
+
+  // القائمة الجانبية
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.page === page);
   });
+  $("#tb-doc").textContent = def.doc;
 
-  currentRoute = routeFromHash();
-
-  // الاشتراك بيبدأ الأول، وبعده بنثبّت المستخدم التجريبي (لأن بدء الاشتراك بيفرّغ الحالة)
-  startSubscriptions(auth.currentUser);
-  state.user = auth.currentUser;
-  state.profile = {
-    id: DEMO_UID,
-    displayName: "مالك النشاط",
-    email: auth.currentUser.email,
-    role: "admin",
-    active: true,
-    permissions: { ...ADMIN_PERMISSIONS }
+  // رسم الصفحة
+  stopPage();
+  const container = $("#page");
+  container.innerHTML = "";
+  const ctx = {
+    // بنضيف uid للبروفايل عشان الدوال اللي بتكتب createdBy تستخدمه
+    profile: { ...state.profile, uid: auth.currentUser.uid },
+    uid: auth.currentUser.uid,
+    navigate,
+    refresh: () => navigate(page, true)
   };
-
-  mountShell();
+  try {
+    const cleanup = await def.render(container, ctx);
+    if (typeof cleanup === "function") state.cleanup = cleanup;
+  } catch (err) {
+    console.error(err);
+    container.innerHTML = `<div class="card"><div class="empty"><b>حصل خطأ في تحميل الصفحة</b>${esc(err.message || "")}</div></div>`;
+  }
 }
 
-boot();
+// ============================================================
+// حالة الاتصال في شريط الحالة
+// ============================================================
+function paintConnection() {
+  const on = navigator.onLine;
+  $("#conn-dot").classList.toggle("off", !on);
+  $("#conn-text").textContent = on ? "متصل" : "مفيش اتصال";
+  const bar = document.getElementById("offline-bar");
+  if (bar) bar.classList.toggle("hidden", on);
+}
+window.addEventListener("online", paintConnection);
+window.addEventListener("offline", paintConnection);
+paintConnection();
+
+// أي خطأ غير متوقع في أي صفحة يظهر كتنبيه بدل ما يضيع
+window.addEventListener("unhandledrejection", (e) => {
+  console.error(e.reason);
+  toast((e.reason && e.reason.message) || "حصل خطأ غير متوقع", "err");
+});

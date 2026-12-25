@@ -1,35 +1,218 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>حصاد — إدارة المخزون والمبيعات (نسخة تجريبية)</title>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="stylesheet" href="./css/fonts.css" />
-  <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/styles.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d211a">
+<title>حصاد — إدارة المخازن والمشتريات</title>
+<link rel="stylesheet" href="css/app.css?v=2026-12-25b">
+  <script>
+    // الوضع الليلي: بنقرأ اختيار المستخدم المحفوظ، ولو مفيش بنمشي على إعداد الجهاز
+    (function () {
+      try {
+        var saved = localStorage.getItem("hasad-theme");
+        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
 </head>
-<body class="bg-white text-neutral-900 font-sans antialiased">
-  <div id="app" class="min-h-screen">
-    <div class="flex items-center justify-center min-h-screen bg-white">
-      <div class="text-center">
-        <div class="inline-flex items-center justify-center w-12 h-12 border border-surface-line bg-accent-soft text-accent font-extrabold text-xl mb-3">ح</div>
-        <p class="text-sm text-neutral-600">جارٍ تحميل حصاد…</p>
+<body>
+
+<!-- ============ شاشة تسجيل الدخول ============ -->
+<div id="login-screen" class="login-wrap">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21V10"/><path d="M12 10c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z"/>
+          <path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z"/><path d="M7 21h10"/>
+        </svg>
       </div>
+      <div>
+        <strong>حصاد</strong>
+        <span>إدارة المخازن والمشتريات</span>
+      </div>
+    </div>
+
+    <h2>تسجيل الدخول</h2>
+    <p class="lead">ادخل ببريدك وكلمة السر اللي عملهم لك مدير النظام.</p>
+
+    <div id="login-msg" class="login-msg hidden"></div>
+
+    <form id="login-form" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <label class="lbl" for="login-email">البريد الإلكتروني</label>
+        <input class="input mono" id="login-email" type="email" autocomplete="username" placeholder="name@example.com" required>
+      </div>
+      <div class="field">
+        <label class="lbl" for="login-pass">كلمة السر</label>
+        <input class="input" id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+      </div>
+      <button class="btn primary" id="login-btn" type="submit" style="height:40px;justify-content:center;margin-top:4px">
+        دخول
+      </button>
+    </form>
+
+    <div id="signup-link" style="text-align:center;margin-top:14px">
+      <button class="btn ghost" id="to-signup" type="button" style="font-size:12.5px;color:var(--accent-dk);font-weight:700">
+        أول مرة؟ أنشئ حساب المدير
+      </button>
+    </div>
+
+    <div id="signup-form" class="hidden" style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px">
+      <h2 style="margin-bottom:4px">إنشاء حساب المدير</h2>
+      <p class="lead" style="margin-bottom:14px">اكتب إيميلك وكلمة سر تختارها إنت. الإيميل لازم يكون نفس الإيميل المسجل كصاحب المشروع.</p>
+      <div id="signup-msg" class="login-msg hidden"></div>
+      <form id="signup-fields" style="display:flex;flex-direction:column;gap:11px">
+        <div class="field">
+          <label class="lbl" for="su-email">البريد الإلكتروني</label>
+          <input class="input mono" id="su-email" type="email" autocomplete="username" placeholder="name@example.com" required>
+        </div>
+        <div class="field">
+          <label class="lbl" for="su-pass">كلمة السر</label>
+          <input class="input" id="su-pass" type="password" autocomplete="new-password" placeholder="6 حروف على الأقل" required>
+        </div>
+        <div class="field">
+          <label class="lbl" for="su-pass2">تأكيد كلمة السر</label>
+          <input class="input" id="su-pass2" type="password" autocomplete="new-password" placeholder="اكتبها تاني" required>
+        </div>
+        <button class="btn primary" id="su-btn" type="submit" style="height:40px;justify-content:center;margin-top:2px">إنشاء الحساب والدخول</button>
+        <button class="btn ghost" id="to-login" type="button" style="justify-content:center;color:var(--ink-3)">رجوع لتسجيل الدخول</button>
+      </form>
+    </div>
+
+    <div class="login-foot">
+      حصاد — نظام المخازن والمشتريات<br>
+      لو مش عندك حساب، كلّم مدير النظام يضيفك.
+    </div>
+  </div>
+</div>
+
+<!-- ============ التطبيق ============ -->
+<div id="app-screen" class="app hidden">
+  <div class="titlebar">
+    <div class="tb-brand">
+      <div class="tb-mark">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+          <path d="M12 21V9"/><path d="M12 9c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z"/><path d="M12 14c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z"/>
+        </svg>
+      </div>
+      <div class="tb-name">حصاد</div>
+      <div class="tb-sep"></div>
+      <div class="tb-doc" id="tb-doc">الرئيسية</div>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn" id="theme-btn" aria-label="الوضع الليلي" title="الوضع الليلي">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.8A8.5 8.5 0 1111.2 3a6.5 6.5 0 009.8 9.8z"/>
+        </svg>
+      </button>
+      <button class="burger" id="burger" aria-label="القائمة">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
     </div>
   </div>
 
-  <!-- شارة النسخة التجريبية -->
-  <div id="demo-badge" class="demo-badge no-print" role="status">
-    <span class="demo-badge-dot" aria-hidden="true"></span>
-    <span class="demo-badge-label">نسخة تجريبية</span>
-    <button type="button" id="demo-reset" class="demo-badge-reset">إعادة ضبط البيانات</button>
+  <div id="offline-bar" class="offline-bar hidden">
+    مفيش اتصال بالإنترنت — الحفظ مش هينفع دلوقتي. أي عملية بيع أو شراء هتفشل وبتظهر لك رسالة.
   </div>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21V10"/><path d="M12 10c0-3.3 2.7-6 6-6 0 3.3-2.7 6-6 6z"/>
+            <path d="M12 15c0-3.3-2.7-6-6-6 0 3.3 2.7 6 6 6z"/><path d="M7 21h10"/>
+          </svg>
+        </div>
+        <div class="brand-txt">
+          <strong>حصاد</strong>
+          <span>إدارة المخازن والمشتريات</span>
+        </div>
+      </div>
 
-  <div id="modal-root" aria-live="polite"></div>
-  <div id="toast-root" class="fixed bottom-24 left-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
-  <div id="print-root" class="hidden"></div>
+      <nav class="nav" id="nav">
+        <div class="nav-label">العمليات</div>
+        <button class="nav-item" data-page="home">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span>
+          الرئيسية
+        </button>
+        <button class="nav-item" data-page="purchases">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12a1 1 0 0 1 1 1v18l-3-2-2 2-2-2-2 2-2-2-3 2V3a1 1 0 0 1 1-1z"/><path d="M9 7h6M9 11h6"/></svg></span>
+          المشتريات
+        </button>
+        <button class="nav-item" data-page="stock">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>
+          المخزون
+        </button>
+        <button class="nav-item" data-page="sales">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.6 12 21.2l-9.2-9.2V4h8l9.8 8.6z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg></span>
+          البيع
+        </button>
 
-  <script type="module" src="./js/app.js"></script>
+        <div class="nav-label">الإدارة</div>
+        <button class="nav-item" data-page="suppliers">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h11v10H1z"/><path d="M12 9h4l4 3v3h-8"/><circle cx="5" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span>
+          الموردين الموجودين
+        </button>
+        <button class="nav-item" data-page="supplier-new">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M18 6v6M15 9h6"/></svg></span>
+          إضافة مورد جديد
+        </button>
+        <button class="nav-item" data-page="customers">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M17 5.2a3.2 3.2 0 0 1 0 6"/><path d="M18.5 14.3c1.9.7 3 2.3 3 4.4"/></svg></span>
+          العملاء
+        </button>
+        <button class="nav-item" data-page="cash">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg></span>
+          الخزنة
+        </button>
+        <button class="nav-item" data-page="reports">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4"/><path d="M4 20h16"/><rect x="7.5" y="12" width="3" height="5"/><rect x="12.5" y="8.5" width="3" height="8.5"/><rect x="17.5" y="10.5" width="3" height="6.5"/></svg></span>
+          التقارير
+        </button>
+        <button class="nav-item" data-page="settings">
+          <span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></span>
+          الإعدادات
+        </button>
+      </nav>
+
+      <div class="sb-user">
+        <div class="sb-user-in">
+          <div class="avatar" id="sb-avatar">—</div>
+          <div class="sb-user-txt">
+            <strong id="sb-name">—</strong>
+            <span id="sb-role">—</span>
+          </div>
+          <button class="sb-logout" id="logout-btn" title="خروج">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="content" id="page"></div>
+      <div class="statusbar">
+        <div class="sb-l">
+          <span><span class="dot" id="conn-dot"></span><span id="conn-text">متصل</span></span>
+          <span class="sb-sep"></span>
+          <span id="sb-user-label">—</span>
+        </div>
+        <div class="sb-r">
+          <span id="sb-version">حصاد — المرحلة الأولى</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div class="toasts" id="toasts"></div>
+
+<script type="module" src="js/app.js?v=2026-12-25b"></script>
 </body>
 </html>

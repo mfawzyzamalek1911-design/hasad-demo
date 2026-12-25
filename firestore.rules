@@ -1,0 +1,271 @@
+rules_version = '2';
+
+// ============================================================
+// قواعد أمان Firestore — حصاد
+// • مفيش أي قراءة أو كتابة من غير تسجيل دخول.
+// • صاحب المشروع (config/owner) هو المدير.
+// • أي مستخدم تاني لازم يكون له مستند في users وصلاحيته active = true.
+// • كل كتابة لازم تكون بشكل البيانات المتوقع بالظبط.
+// ============================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- دوال مساعدة ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+    // إيميل صاحب المشروع من مستند config/owner
+    function ownerEmail() {
+      return get(/databases/$(database)/documents/config/owner).data.email;
+    }
+    function isOwner() {
+      return signedIn() && request.auth.token.email == ownerEmail();
+    }
+    function hasUserDoc() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function isActive() {
+      return hasUserDoc()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+    // اللي مسموح له يستخدم النظام
+    function canUse() {
+      return isOwner() || isActive();
+    }
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function money(v) {
+      return v is int && v >= 0 && v < 100000000000;
+    }
+    function grams(v) {
+      return v is int && v >= 0 && v < 100000000000;
+    }
+
+    // ---------- صاحب المشروع ----------
+    // بيتعمل مرة واحدة من Firebase Console (مجموعة config / مستند owner / حقل email)
+    match /config/owner {
+      allow get: if signedIn() && request.auth.token.email == resource.data.email;
+      allow list, write: if false;
+    }
+
+    // ---------- المستخدمين ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow create, update: if isOwner()
+        && request.resource.data.name is string
+        && request.resource.data.role in ['admin', 'user']
+        && request.resource.data.active is bool;
+      allow delete: if isOwner();
+    }
+
+    // ---------- المخازن ----------
+    match /warehouses/{id} {
+      allow read: if canUse();
+      allow create, update: if canUse()
+        && str(request.resource.data.name, 120) && request.resource.data.name.size() > 0
+        && str(request.resource.data.note, 300);
+      allow delete: if isOwner();
+    }
+
+    // ---------- الموردين والعملاء ----------
+    match /suppliers/{id} {
+      allow read: if canUse();
+      allow create, update: if canUse()
+        && str(request.resource.data.name, 160) && request.resource.data.name.size() > 0
+        && str(request.resource.data.phone, 40)
+        && request.resource.data.balancePiastres is int;
+      allow delete: if isOwner();
+    }
+    match /customers/{id} {
+      allow read: if canUse();
+      allow create, update: if canUse()
+        && str(request.resource.data.name, 160) && request.resource.data.name.size() > 0
+        && str(request.resource.data.phone, 40)
+        && request.resource.data.balancePiastres is int;
+      allow delete: if isOwner();
+    }
+
+    // ---------- الأصناف ----------
+    match /items/{id} {
+      allow read: if canUse();
+      allow create, update: if canUse()
+        && str(request.resource.data.code, 40) && request.resource.data.code.size() > 0
+        && str(request.resource.data.name, 160) && request.resource.data.name.size() > 0
+        && request.resource.data.unit == 'شكارة'
+        && grams(request.resource.data.sackWeightGrams) && request.resource.data.sackWeightGrams > 0
+        && money(request.resource.data.sackPricePiastres) && request.resource.data.sackPricePiastres > 0
+        && money(request.resource.data.kiloPricePiastres)
+        // سعر البيع مستقل عن سعر الشراء
+        && money(request.resource.data.saleSackPricePiastres)
+        && money(request.resource.data.saleKiloPricePiastres)
+        // المورد اختياري، فبيسمح بالنص الفاضي
+        && str(request.resource.data.supplierId, 100)
+        && str(request.resource.data.warehouseId, 100)
+        && request.resource.data.warehouseId.size() > 0;
+      allow delete: if isOwner();
+    }
+
+    // ---------- رصيد المخزون ----------
+    match /stock/{itemId} {
+      allow read: if canUse();
+      allow create, update: if canUse()
+        && request.resource.data.itemId == itemId
+        && grams(request.resource.data.weightGrams);
+      allow delete: if false;
+    }
+
+    // ---------- سيريالات الشكارة ----------
+    match /serials/{code} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && request.resource.data.code == code
+        && str(request.resource.data.itemId, 100)
+        && request.resource.data.status in ['in', 'out']
+        && grams(request.resource.data.remainingGrams);
+      allow update: if canUse()
+        && request.resource.data.status in ['in', 'out']
+        && grams(request.resource.data.remainingGrams);
+      allow delete: if false;
+    }
+
+    // ---------- حركات الأصناف (كارت الصنف) ----------
+    match /itemMoves/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && str(request.resource.data.itemId, 100)
+        && request.resource.data.type in ['in', 'out', 'adjust']
+        && grams(request.resource.data.weightGrams);
+      allow update, delete: if false;
+    }
+
+    // ---------- سجل الجرد ----------
+    match /stocktakes/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && str(request.resource.data.itemId, 100)
+        && grams(request.resource.data.beforeGrams)
+        && grams(request.resource.data.afterGrams)
+        && request.resource.data.mode in ['count', 'reset'];
+      allow update: if canUse()
+        && request.resource.data.status == 'cancelled'
+        && resource.data.status == 'active'
+        && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelReason is string;
+      allow delete: if false;
+    }
+
+    // ---------- فواتير المشتريات ----------
+    match /purchases/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && str(request.resource.data.invoiceNo, 30)
+        // المورد اختياري: فاتورة من غير مورد مسجل مسموحة
+        && str(request.resource.data.supplierId, 100)
+        && str(request.resource.data.supplierName, 160)
+        && str(request.resource.data.warehouseId, 100) && request.resource.data.warehouseId.size() > 0
+        && str(request.resource.data.date, 10)
+        && request.resource.data.paymentType in ['cash', 'credit', 'partial']
+        && money(request.resource.data.subtotalPiastres)
+        && money(request.resource.data.discountPiastres)
+        && money(request.resource.data.taxPiastres)
+        && money(request.resource.data.netPiastres)
+        && money(request.resource.data.paidPiastres)
+        && request.resource.data.paidPiastres <= request.resource.data.netPiastres
+        && request.resource.data.netPiastres == request.resource.data.subtotalPiastres
+             - request.resource.data.discountPiastres + request.resource.data.taxPiastres;
+      // الإلغاء الناعم بس: تغيير حالة الفاتورة لملغية، مفيش تعديل أو حذف
+      allow update: if canUse()
+        && request.resource.data.status == 'cancelled'
+        && resource.data.status == 'active'
+        && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelReason is string;
+      allow delete: if false;
+
+      match /lines/{lineId} {
+        allow read: if canUse();
+        allow create: if canUse()
+          && str(request.resource.data.itemId, 100)
+          && request.resource.data.qtySacks is int && request.resource.data.qtySacks > 0
+          && grams(request.resource.data.weightGrams) && request.resource.data.weightGrams > 0
+          && money(request.resource.data.sackPricePiastres)
+          && money(request.resource.data.kiloPricePiastres)
+          && money(request.resource.data.totalPiastres)
+          // أرقام السيريال اختيارية تمامًا: أي قائمة مسموحة (فاضية أو أقل أو أكتر من عدد الشكارة)
+          && request.resource.data.serials is list;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- فواتير البيع ----------
+    match /sales/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && str(request.resource.data.invoiceNo, 30)
+        && str(request.resource.data.date, 10)
+        && request.resource.data.paymentType in ['cash', 'credit', 'partial']
+        && money(request.resource.data.subtotalPiastres)
+        && money(request.resource.data.discountPiastres)
+        && money(request.resource.data.netPiastres)
+        && money(request.resource.data.paidPiastres)
+        && request.resource.data.paidPiastres <= request.resource.data.netPiastres
+        && request.resource.data.netPiastres == request.resource.data.subtotalPiastres - request.resource.data.discountPiastres
+        && (request.resource.data.paymentType == 'cash'
+            || (str(request.resource.data.customerId, 100) && request.resource.data.customerId.size() > 0));
+      allow update: if canUse()
+        && request.resource.data.status == 'cancelled'
+        && resource.data.status == 'active'
+        && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelReason is string;
+      allow delete: if false;
+
+      match /lines/{lineId} {
+        allow read: if canUse();
+        allow create: if canUse()
+          && str(request.resource.data.itemId, 100)
+          && grams(request.resource.data.weightGrams) && request.resource.data.weightGrams > 0
+          && money(request.resource.data.kiloPricePiastres)
+          && money(request.resource.data.totalPiastres);
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- الدفعات ----------
+    match /payments/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && request.resource.data.partnerType in ['suppliers', 'customers']
+        && str(request.resource.data.partnerId, 100)
+        && money(request.resource.data.amountPiastres) && request.resource.data.amountPiastres > 0
+        && str(request.resource.data.date, 10);
+      allow update, delete: if false;
+    }
+
+    // ---------- حركات الخزنة ----------
+    match /cashMovements/{id} {
+      allow read: if canUse();
+      allow create: if canUse()
+        && request.resource.data.direction in ['in', 'out']
+        && request.resource.data.kind in ['purchase', 'sale', 'payment', 'manual', 'cancel']
+        && money(request.resource.data.amountPiastres) && request.resource.data.amountPiastres > 0
+        && str(request.resource.data.date, 10)
+        && str(request.resource.data.note, 400);
+      allow update: if canUse()
+        && request.resource.data.status == 'cancelled'
+        && resource.data.status == 'active'
+        && request.resource.data.cancelledBy == request.auth.uid
+        && request.resource.data.cancelReason is string;
+      allow delete: if false;
+    }
+
+    // ---------- عدادات وأرصدة داخلية ----------
+    match /meta/{docId} {
+      allow read, write: if canUse();
+    }
+
+    // أي حاجة تانية: ممنوعة
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "hasad",
+  "version": "1.0.0",
+  "description": "حصاد — نظام إدارة المخازن والمشتريات والبيع (Firebase Web App)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "firebase serve --only hosting",
+    "emulators": "firebase emulators:start",
+    "deploy": "firebase deploy",
+    "deploy:hosting": "firebase deploy --only hosting",
+    "deploy:rules": "firebase deploy --only firestore:rules",
+    "seed": "node scripts/seed.mjs"
+  },
+  "devDependencies": {
+    "firebase": "^10.12.5",
+    "firebase-tools": "^13.29.1"
+  }
+}
