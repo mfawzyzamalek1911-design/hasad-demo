@@ -6,7 +6,6 @@
 import {
   createItem, updateItem, createPartner, updatePartner, createWarehouse,
   updateWarehouse, addPayment, kiloPrice, suggestItemCode,
-  itemUnits, itemUnit, itemDefaultUnit, unitPriceOf
 } from "./db.js";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg, todayISO
@@ -41,10 +40,10 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
             <option value="">— اختر —</option>
             ${warehouses.map((w) => `<option value="${w.id}" ${item?.warehouseId === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
           </select></div>
-        <div class="field"><label class="lbl">وزن الشيكارة (كجم) <i>*</i></label>
+        <div class="field"><label class="lbl">الوحدة</label>
+          <input class="input" value="شكارة" readonly></div>
+        <div class="field"><label class="lbl">وزن الشكارة (كجم) <i>*</i></label>
           <input class="input mono" id="if-weight" inputmode="decimal" value="${item ? kg(item.sackWeightGrams) : ""}" placeholder="50"></div>
-        <div class="field"><label class="lbl">الوحدة الأساسية للعرض</label>
-          <select class="input" id="if-defunit"></select></div>
         <div class="field"><label class="lbl">سعر الشراء للشكارة (ج.م) <i>*</i></label>
           <input class="input mono" id="if-sackprice" inputmode="decimal" value="${item ? money(item.sackPricePiastres) : ""}" placeholder="2400"></div>
         <div class="field"><label class="lbl">سعر شراء الكيلو (بيتحسب لوحده)</label>
@@ -56,17 +55,8 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
         <div class="field"><label class="lbl">الحد الأدنى (شكارة)</label>
           <input class="input mono" id="if-min" inputmode="numeric" value="${item ? num(item.minSacks) : "0"}"></div>
       </div>
-      <div class="field" style="margin-top:12px">
-        <label class="lbl">وحدات الصنف <small>(الشيكارة والكيلو موجودين دايمًا — زوّد أي وحدة تانية هنا)</small></label>
-        <div id="if-units" style="display:flex;flex-direction:column;gap:6px"></div>
-        <div style="display:flex;gap:6px;margin-top:8px">
-          <input class="input" id="if-unit-name" placeholder="اسم الوحدة (مثلًا: طن)" style="flex:1">
-          <input class="input mono" id="if-unit-kg" inputmode="decimal" placeholder="وزنها بالكجم" style="width:130px">
-          <button class="btn" id="if-unit-add" type="button">إضافة وحدة</button>
-        </div>
-      </div>
       <p style="font-size:11.5px;color:var(--ink-3);line-height:1.8">
-        سعر الكيلو = سعر الشيكارة ÷ وزن الشيكارة، والبرنامج بيحسبه لوحده (شراء وبيع).
+        سعر الكيلو = سعر الشكارة ÷ وزن الشكارة، والبرنامج بيحسبه لوحده (شراء وبيع).
         <b>سعر البيع مستقل عن سعر الشراء</b> — هو اللي بيظهر في شاشة البيع، وتقدر تعدّله في أي وقت من هنا.
       </p>`,
     footer: `<button class="btn" data-close>إلغاء</button>
@@ -77,65 +67,6 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
     m.body.querySelector("#if-code").value = suggestItemCode(existingCodes);
   };
 
-  // ---------- محرر الوحدات ----------
-  // بنخزّن الوحدات الزيادة بس (الشيكارة والكيلو بيتحسبوا من وزن الشيكارة)
-  let extraUnits = (item && Array.isArray(item.units) ? item.units : [])
-    .filter((u) => u && u.key && u.key !== "sack" && u.key !== "kg" && Number(u.grams) > 0)
-    .map((u) => ({ key: u.key, name: u.name || u.key, grams: Number(u.grams) }));
-
-  const unitsBox = m.body.querySelector("#if-units");
-  const defSel = m.body.querySelector("#if-defunit");
-  let defTouched = false; // المستخدم غيّر الوحدة الأساسية بنفسه
-
-  const unitList = () => {
-    const w = parseKg(m.body.querySelector("#if-weight").value) || 0;
-    const base = [];
-    if (w > 0) base.push({ key: "sack", name: "شيكارة", grams: w });
-    base.push({ key: "kg", name: "كجم", grams: 1000 });
-    return base.concat(extraUnits);
-  };
-
-  const paintUnits = () => {
-    const w = parseKg(m.body.querySelector("#if-weight").value) || 0;
-    unitsBox.innerHTML = [
-      `<div class="kv" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px">
-         <span>شيكارة</span><b>${w ? kg(w) + " كجم" : "حدد وزن الشيكارة"}</b></div>`,
-      `<div class="kv" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px">
-         <span>كجم</span><b>1.00 كجم</b></div>`,
-      ...extraUnits.map((u, i) => `<div class="kv" style="padding:7px 10px;border:1px solid var(--line);border-radius:8px">
-         <span>${esc(u.name)}</span>
-         <span style="display:flex;align-items:center;gap:10px">
-           <b>${kg(u.grams)} كجم</b>
-           <button class="mini" type="button" data-delunit="${i}">إزالة</button>
-         </span></div>`)
-    ].join("");
-    unitsBox.querySelectorAll("[data-delunit]").forEach((b) => {
-      b.onclick = () => { extraUnits.splice(Number(b.dataset.delunit), 1); paintUnits(); };
-    });
-    // قائمة الوحدة الأساسية (الشيكارة هي الافتراضي لحد ما المستخدم يختار غيرها)
-    const list = unitList();
-    const wanted = defTouched ? defSel.value : ((item && item.defaultUnit) || "sack");
-    const keep = list.some((u) => u.key === wanted)
-      ? wanted
-      : (list.some((u) => u.key === "sack") ? "sack" : list[0].key);
-    defSel.innerHTML = list.map((u) => `<option value="${u.key}">${esc(u.name)}</option>`).join("");
-    defSel.value = keep;
-    defSel.onchange = () => { defTouched = true; };
-  };
-
-  m.body.querySelector("#if-unit-add").onclick = () => {
-    const nameIn = m.body.querySelector("#if-unit-name");
-    const kgIn = m.body.querySelector("#if-unit-kg");
-    const name = nameIn.value.trim();
-    const grams = parseKg(kgIn.value);
-    if (!name) return toast("اكتب اسم الوحدة.", "err");
-    if (!grams || grams <= 0) return toast("اكتب وزن الوحدة بالكجم.", "err");
-    const key = "u" + Date.now().toString(36).slice(-5);
-    extraUnits.push({ key, name, grams });
-    nameIn.value = ""; kgIn.value = "";
-    paintUnits();
-  };
-
   const calc = () => {
     const w = parseKg(m.body.querySelector("#if-weight").value);
     const p = parseMoney(m.body.querySelector("#if-sackprice").value);
@@ -143,11 +74,10 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
     m.body.querySelector("#if-kiloprice").value = w && p ? money(kiloPrice(p, w)) : "—";
     m.body.querySelector("#if-salekiloprice").value = w && sp ? money(kiloPrice(sp, w)) : "—";
   };
-  m.body.querySelector("#if-weight").addEventListener("input", () => { calc(); paintUnits(); });
+  m.body.querySelector("#if-weight").addEventListener("input", calc);
   m.body.querySelector("#if-sackprice").addEventListener("input", calc);
   m.body.querySelector("#if-saleprice").addEventListener("input", calc);
   calc();
-  paintUnits();
 
   m.foot.querySelector("#if-save").onclick = async () => {
     const code = m.body.querySelector("#if-code").value.trim();
@@ -169,12 +99,9 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
     // المورد اختياري: ممكن يكون شراء من حد مش مورد مسجل
     const supplier = suppliers.find((s) => s.id === supplierId);
     const warehouse = warehouses.find((w) => w.id === warehouseId);
-    const units = extraUnits
-      .filter((u) => u && u.name && Number(u.grams) > 0)
-      .map((u) => ({ key: u.key, name: u.name, grams: Math.round(u.grams) }));
     const payload = {
       code, name, sackWeightGrams: weight,
-      units, defaultUnit: m.body.querySelector("#if-defunit").value || "sack",
+      units: [], defaultUnit: "sack",
       sackPricePiastres: sackPrice, saleSackPricePiastres: salePrice,
       supplierId: supplierId || "", supplierName: supplier ? supplier.name : "",
       warehouseId, warehouseName: warehouse.name, minSacks
