@@ -34,6 +34,8 @@
   --purple-bg:#f2eefb;
   --purple-ink:#6b4bb5;
   --warn-bg:#fffdf6;
+  --row-tint:#eef7f2;    /* سطر الجدول المتبادل (أخضر باهت جدًا) */
+  --row-hover:#e6f2ea;
   --toast-bg:#12211b;
   --inv-bg:#f6faf8;
   --inv-bg-2:#eef6f1;
@@ -86,6 +88,8 @@
   --purple-bg:#221b33;
   --purple-ink:#bda6f2;
   --warn-bg:#1f1a10;
+  --row-tint:#17281f;
+  --row-hover:#1d3a2e;
   --toast-bg:#1c2c26;
   --inv-bg:#0f1d18;
   --inv-bg-2:#12241d;
@@ -688,6 +692,37 @@ tbody tr.mark{background:var(--warn-bg)}
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
 }
 
+/* ---------------- جدول الأصناف بسطور متبادلة ---------------- */
+.itable thead th{background:var(--accent-soft);color:var(--accent-dk);border-bottom:1px solid var(--inv-line);font-size:11.5px}
+.itable thead th small{color:var(--accent-dk);opacity:.75}
+.itable tbody tr:nth-child(odd){background:var(--card)}
+.itable tbody tr:nth-child(even){background:var(--row-tint)}
+.itable tbody tr.click:hover{background:var(--row-hover)}
+.itable tbody td{border-bottom:1px solid var(--line-2)}
+.itable tbody tr:last-child td{border-bottom:none}
+.itable .item-name{font-weight:700;font-size:12.5px;min-width:150px;line-height:1.45}
+.itable .item-name .code{display:block;font-size:10.5px;font-weight:400;color:var(--ink-3);direction:ltr;text-align:right;margin-top:2px;letter-spacing:.2px}
+.itable .wh{font-size:11px;color:var(--ink-2);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.itable .num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.itable .num .sacks{font-weight:700;font-size:13px}
+.itable .num .unit{font-size:10px;font-weight:400;color:var(--ink-3)}
+.itable .num .kgsub{display:block;font-size:10.5px;font-weight:400;color:var(--ink-3);margin-top:2px}
+.itable tr.lowrow td:first-child{box-shadow:inset -3px 0 0 var(--amber)}
+.itable tr.lowrow .sacks{color:var(--amber)}
+.itable td .mini{padding:0 8px;font-size:10.5px;height:26px}
+.itable .pill{white-space:nowrap;font-size:10px;padding:3px 8px}
+.itable .mini .sm{display:none}
+@media(max-width:760px){
+  .itable th:nth-child(2),.itable td:nth-child(2){display:none}
+  .itable th:nth-child(4),.itable td:nth-child(4){display:none}
+  .itable .mini .lg{display:none}
+  .itable .mini .sm{display:inline}
+  .itable td .mini{padding:0 7px}
+}
+@media(max-width:560px){
+  .itable th:nth-child(6),.itable td:nth-child(6){display:none}
+  .itable .wh{display:none}
+}
 /* ---------------- كروت الأصناف ---------------- */
 .igrid{grid-template-columns:repeat(auto-fill,minmax(252px,1fr))}
 .icard{gap:8px}

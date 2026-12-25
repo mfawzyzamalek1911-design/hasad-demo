@@ -135,50 +135,51 @@ export async function render(el, ctx) {
       box.innerHTML = emptyState("مفيش نتايج مطابقة", "جرّب تغيّر البحث أو الفلتر.");
       return;
     }
-    // كروت الأصناف (زي كروت الموردين)
+    // جدول الأصناف بسطور متبادلة (سطر أخضر فاتح وسطر أبيض) — طلب العميل
     box.innerHTML = `
-      <div class="pgrid igrid">
-        ${rows.map((r) => {
-          const avg = avgCostOf(r);
-          const saleKilo = Number(r.saleKiloPricePiastres || 0);
-          const chip = r.weightGrams <= 0
-            ? '<span class="pill bad">خلص</span>'
-            : r.low
-              ? `<span class="pill warn">تحت الحد (${num(r.minSacks)})</span>`
-              : '<span class="pill ok">متاح</span>';
-          return `<div class="pcard icard ${r.low ? "low" : ""}" data-card="${r.id}" title="كارت الصنف">
-            <div class="pc-head">
-              <div class="pc-av">${esc((r.name || "؟").trim().charAt(0))}</div>
-              <div style="min-width:0;flex:1">
-                <div class="pc-name" title="${esc(r.name)}">${esc(r.name)}</div>
-                <div class="pc-phone" style="direction:rtl;text-align:right">${esc(r.code)} · ${esc(r.warehouseName || "—")}</div>
-              </div>
-              ${chip}
-            </div>
-            <div class="pc-bal ${r.weightGrams <= 0 ? "due" : r.low ? "warn" : "clear"}">
-              <span class="k">المخزون</span>
-              <span class="v">${r.sacks.toFixed(2)} <small style="font-size:10px;font-weight:500">شكارة</small></span>
-            </div>
-            <div class="pc-sub">${kg(r.weightGrams)} كجم</div>
-            <div class="pc-rows">
-              <div><span>متوسط التكلفة</span><b>${money(avg)} <small>/ كيلو</small></b></div>
-              <div><span>سعر البيع</span><b style="color:${saleKilo ? "var(--accent-dk)" : "var(--red)"}">${saleKilo ? money(saleKilo) + " <small>/ كيلو</small>" : "محتاج سعر بيع"}</b></div>
-              <div><span>قيمة المخزون</span><b>${money(r.value)} <small>ج.م</small></b></div>
-            </div>
-            <div class="pc-actions">
-              <button class="mini" data-price="${r.id}">تعديل السعر</button>
-              <button class="mini" data-edit="${r.id}">تعديل الصنف</button>
-              <button class="mini" data-open-card="${r.id}">كارت الصنف</button>
-            </div>
-          </div>`;
-        }).join("")}
-      </div>`;
+      <div class="table-wrap"><table class="itable">
+        <thead><tr>
+          <th>الصنف</th>
+          <th style="width:120px">المخزن</th>
+          <th style="width:100px">المخزون</th>
+          <th style="width:90px">متوسط التكلفة <small>/ كيلو</small></th>
+          <th style="width:90px">سعر البيع <small>/ كيلو</small></th>
+          <th style="width:98px">قيمة المخزون</th>
+          <th style="width:108px">الحالة</th>
+          <th style="width:234px">إجراءات</th>
+        </tr></thead>
+        <tbody>
+          ${rows.map((r) => {
+            const avg = avgCostOf(r);
+            const saleKilo = Number(r.saleKiloPricePiastres || 0);
+            const chip = r.weightGrams <= 0
+              ? '<span class="pill bad">خلص</span>'
+              : r.low
+                ? `<span class="pill warn">تحت الحد (${num(r.minSacks)})</span>`
+                : '<span class="pill ok">متاح</span>';
+            return `<tr class="click ${r.low ? "lowrow" : ""}" data-row="${r.id}" title="اضغط تفتح كارت الصنف">
+              <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small></td>
+              <td class="wh" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
+              <td class="num"><b class="sacks">${r.sacks.toFixed(2)}</b> <small class="unit">شكارة</small><small class="kgsub">${kg(r.weightGrams)} كجم</small></td>
+              <td class="num">${money(avg)}</td>
+              <td class="num">${saleKilo ? money(saleKilo) : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
+              <td class="num">${money(r.value)} <small class="unit">ج.م</small></td>
+              <td>${chip}</td>
+              <td style="white-space:nowrap">
+                <button class="mini" data-price="${r.id}"><span class="lg">تعديل السعر</span><span class="sm">سعر</span></button>
+                <button class="mini" data-edit="${r.id}"><span class="lg">تعديل الصنف</span><span class="sm">صنف</span></button>
+                <button class="mini" data-open-card="${r.id}"><span class="lg">كارت الصنف</span><span class="sm">كارت</span></button>
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>`;
 
-    // الأحداث على الكروت نفسها (بتتربط من جديد مع كل رسم)
-    box.querySelectorAll("[data-card]").forEach((card) => {
-      card.onclick = (e) => {
+    // الضغط على السطر نفسه يفتح كارت الصنف (غير الأزرار)
+    box.querySelectorAll("[data-row]").forEach((tr) => {
+      tr.onclick = (e) => {
         if (e.target.closest("[data-price]") || e.target.closest("[data-edit]") || e.target.closest("[data-open-card]")) return;
-        itemCard(card.dataset.card);
+        itemCard(tr.dataset.row);
       };
     });
     box.querySelectorAll("[data-open-card]").forEach((b) => {
