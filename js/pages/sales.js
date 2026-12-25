@@ -240,9 +240,9 @@ export async function render(el, ctx) {
         ${noSalePrice
           ? `<div class="price" style="color:var(--red);font-size:12px;font-weight:700">مفيش سعر بيع مسجل</div>
              <div class="avail" style="font-size:10.5px;color:var(--ink-3)"><span>حدّده من شاشة المخزون</span></div>`
-          : `<div class="price"><b>${money(saleKilo)}</b><span>ج.م / كيلو</span></div>`}
-        <div class="avail"><span>المتاح</span><span><b>${sacks.toFixed(2)}</b> شكارة</span></div>
-        <div class="avail" style="font-size:10px;color:var(--ink-3)"><span></span><span>${kg(w)} كجم</span></div>
+          : `<div class="price"><b>${money(unitPriceOf(itemDefaultUnit(it), Number(it.saleSackPricePiastres || 0), it))}</b><span>ج.م / ${esc(itemDefaultUnit(it).name)}</span></div>`}
+        <div class="avail"><span>المتاح</span><span><b>${qtyInUnit(w, itemDefaultUnit(it)).toFixed(2)}</b> ${esc(itemDefaultUnit(it).name)}</span></div>
+        <div class="avail" style="font-size:10px;color:var(--ink-3)"><span></span><span>${kg(w)} كجم · ${money(saleKilo)} / كيلو</span></div>
         <div class="bar2"><i class="${low ? "low" : ""}" style="width:${pct}%"></i></div>
         <button class="add" data-add="${it.id}" ${w <= 0 ? "disabled" : ""}>+ إضافة للفاتورة</button>
       </div>`;
