@@ -711,7 +711,8 @@ tbody tr.mark{background:var(--warn-bg)}
 .itable .num .kgsub{display:block;font-size:10.5px;font-weight:400;color:var(--ink-3);margin-top:2px}
 .itable tr.lowrow td:first-child{box-shadow:inset -3px 0 0 var(--amber)}
 .itable tr.lowrow .sacks{color:var(--amber)}
-.itable td .mini{padding:0 8px;font-size:10.5px;height:26px}
+.itable .acts{white-space:nowrap}
+.itable td .mini{padding:0 7px;font-size:10.5px;height:26px}
 .itable .pill{white-space:nowrap;font-size:10px;padding:3px 8px}
 .itable .mini .i{display:none}
 .itable .m-pill,.itable .m-sale{display:none}

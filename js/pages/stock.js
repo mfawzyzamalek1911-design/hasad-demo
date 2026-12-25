@@ -145,8 +145,8 @@ export async function render(el, ctx) {
           <th style="width:90px">متوسط التكلفة <small>/ كيلو</small></th>
           <th style="width:90px">سعر البيع <small>/ كيلو</small></th>
           <th style="width:98px">قيمة المخزون</th>
-          <th style="width:108px">الحالة</th>
-          <th style="width:234px">إجراءات</th>
+          <th style="width:104px">الحالة</th>
+          <th style="width:248px">إجراءات</th>
         </tr></thead>
         <tbody>
           ${rows.map((r) => {
