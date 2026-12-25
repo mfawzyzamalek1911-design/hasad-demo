@@ -6,7 +6,8 @@
 
 import {
   db, COL, collection, doc, onSnapshot, getDocs, query, where, orderBy,
-  receivePurchase, kiloPrice, cancelPurchase
+  receivePurchase, kiloPrice, cancelPurchase,
+  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf
 } from "../db.js";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
@@ -282,10 +283,12 @@ export async function render(el, ctx) {
           </select></div>
         <div class="fields">
           <div class="field"><label class="lbl">عدد الشكارة</label>
-            <input class="input mono" id="l-qty" inputmode="numeric" value="1"></div>
+            <input class="input mono" id="l-qty" inputmode="decimal" value="1"></div>
+          <div class="field"><label class="lbl">الوحدة</label>
+            <select class="input" id="l-unit"></select></div>
           <div class="field"><label class="lbl">الوزن الإجمالي (كجم)</label>
             <input class="input mono" id="l-weight" inputmode="decimal"></div>
-          <div class="field"><label class="lbl">سعر الشكارة (ج.م)</label>
+          <div class="field"><label class="lbl">سعر الوحدة (ج.م)</label>
             <input class="input mono" id="l-price" inputmode="decimal"></div>
         </div>
         <p class="hint" style="font-size:11.5px;color:var(--ink-3)">لو الوزن الفعلي مختلف عن وزن الشكارة المسجل، عدّله هنا.</p>`,
@@ -297,33 +300,52 @@ export async function render(el, ctx) {
     const wIn = m.body.querySelector("#l-weight");
     const pIn = m.body.querySelector("#l-price");
 
-    const fill = () => {
+    const unitSel = m.body.querySelector("#l-unit");
+    const fillUnits = () => {
       const it = available.find((x) => x.id === itemSel.value);
       if (!it) return;
-      const q = Number(qtyIn.value || 1);
-      wIn.value = kg(it.sackWeightGrams * q);
-      pIn.value = money(it.sackPricePiastres);
+      const keep = unitSel.value || itemDefaultUnit(it).key;
+      unitSel.innerHTML = itemUnits(it).map((u) => `<option value="${u.key}" ${u.key === keep ? "selected" : ""}>${esc(u.name)}</option>`).join("");
     };
-    itemSel.onchange = fill;
+    const curItem = () => available.find((x) => x.id === itemSel.value);
+    const curUnit = () => { const it = curItem(); return it ? itemUnit(it, unitSel.value) : null; };
+    const fill = () => {
+      const it = curItem();
+      const u = curUnit();
+      if (!it || !u) return;
+      const q = Number(String(qtyIn.value).replace(/[,\s]/g, "") || 1);
+      wIn.value = kg(Math.round(q * u.grams));
+      pIn.value = money(unitPriceOf(u, it.sackPricePiastres, it));
+    };
+    itemSel.onchange = () => { unitSel.value = ""; fillUnits(); fill(); };
+    unitSel.onchange = fill;
     qtyIn.oninput = fill;
+    fillUnits();
     fill();
 
     m.foot.querySelector("#l-add").onclick = () => {
-      const it = available.find((x) => x.id === itemSel.value);
-      const qty = Number(qtyIn.value);
+      const it = curItem();
+      const u = curUnit();
+      const qty = Number(String(qtyIn.value).replace(/[,\s]/g, ""));
       const weight = parseKg(wIn.value);
       const price = parseMoney(pIn.value);
-      if (!qty || qty <= 0 || !Number.isInteger(qty)) return toast("عدد الشكارة لازم يكون رقم صحيح أكبر من صفر.", "err");
+      if (!u) return toast("اختر الوحدة.", "err");
+      if (!qty || qty <= 0) return toast("عدد الشكارة لازم يكون رقم صحيح أكبر من صفر.", "err");
       if (!weight || weight <= 0) return toast("الوزن لازم يكون أكبر من صفر.", "err");
-      if (!price || price <= 0) return toast("سعر الشكارة لازم يكون أكبر من صفر.", "err");
+      if (!price || price <= 0) return toast("سعر الوحدة لازم يكون أكبر من صفر.", "err");
       store.lines.push({
         itemId: it.id,
         itemName: it.name,
         itemCode: it.code,
         sackWeightGrams: it.sackWeightGrams,
-        qtySacks: qty,
+        unit: u.key,
+        unitName: u.name,
+        unitGrams: u.grams,
+        qtyUnits: qty,
+        qtySacks: it.sackWeightGrams ? weight / it.sackWeightGrams : qty,
         weightGrams: weight,
-        sackPricePiastres: price,
+        sackPricePiastres: sackPriceOf(price, u, it),
+        unitPricePiastres: price,
         serials: [],
         noSerials: true // الافتراضي: من غير أرقام سيريال — الفاتورة بترحّل عادي
       });
@@ -345,7 +367,7 @@ export async function render(el, ctx) {
         <thead><tr>
           <th style="width:40px">#</th>
           <th>الصنف</th>
-          <th style="width:90px">شكارة</th>
+          <th style="width:90px">الكمية</th>
           <th style="width:110px">الوزن<small>كجم</small></th>
           <th style="width:110px">سعر الشكارة</th>
           <th style="width:100px">سعر الكيلو</th>
@@ -364,7 +386,7 @@ export async function render(el, ctx) {
             return `<tr class="${i % 2 ? "alt" : ""}">
               <td class="num" style="text-align:center">${i + 1}</td>
               <td class="item-name">${esc(l.itemName)}<div class="cell-sub">${esc(l.itemCode)}</div></td>
-              <td class="num">${num(l.qtySacks)}</td>
+              <td class="num">${num(l.qtyUnits || l.qtySacks)} <small class="unit">${esc(l.unitName || "شيكارة")}</small></td>
               <td class="num">${kg(l.weightGrams)}</td>
               <td class="num">${money(l.sackPricePiastres)}</td>
               <td class="num">${money(kp)}</td>
@@ -730,13 +752,13 @@ export async function render(el, ctx) {
           <div><dt>وقت التسجيل</dt><dd>${fmtDateTime(p.createdAt)}</dd></div>
         </dl>
         <div class="table-wrap"><table class="doc-lines plines">
-          <thead><tr><th>الصنف</th><th style="width:70px">شكارة</th><th style="width:100px">الوزن</th>
+          <thead><tr><th>الصنف</th><th style="width:80px">الكمية</th><th style="width:100px">الوزن</th>
             <th style="width:100px">سعر الشكارة</th><th style="width:90px">سعر الكيلو</th><th style="width:110px">الإجمالي</th></tr></thead>
           <tbody>
             ${lines.map((l) => `<tr>
               <td class="item-name">${esc(l.itemName)}<div class="cell-sub nowrap">${esc(l.itemCode)} · ${(l.serials || []).length ? "سيريال: " + esc(l.serials.join("، ")) : (l.noSerials ? "بدون سيريال" : "سيريال: —")}</div>
-                <div class="m-sub">${num(l.qtySacks)} شكارة · ${kg(l.weightGrams)} كجم · ${money(l.sackPricePiastres)} / شكارة · ${money(l.kiloPricePiastres)} / كيلو</div></td>
-              <td class="num" data-l="شكارة">${num(l.qtySacks)}</td>
+                <div class="m-sub">${num(l.qtyUnits || l.qtySacks)} ${esc(l.unitName || "شيكارة")} · ${kg(l.weightGrams)} كجم · ${money(l.sackPricePiastres)} / شكارة · ${money(l.kiloPricePiastres)} / كيلو</div></td>
+              <td class="num" data-l="${esc(l.unitName || "شيكارة")}">${num(l.qtyUnits || l.qtySacks)}</td>
               <td class="num" data-l="الوزن (كجم)">${kg(l.weightGrams)}</td>
               <td class="num" data-l="سعر الشكارة">${money(l.sackPricePiastres)}</td>
               <td class="num" data-l="سعر الكيلو">${money(l.kiloPricePiastres)}</td>

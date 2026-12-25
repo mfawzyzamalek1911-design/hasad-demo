@@ -57,6 +57,60 @@ export function valueOfWeight(weightGrams, kiloPricePiastres) {
   return Math.round((weightGrams * kiloPricePiastres) / 1000);
 }
 
+// ============================================================
+// وحدات الصنف — الشيكارة أساس كل الكميات، والكيلو وجنبه أي وحدة تانية.
+// الوحدات بيانات على الصنف نفسه (units)، مش مكتوبة في الكود،
+// فأي وحدة جديدة تتضاف من شاشة الصنف من غير أي تعديل في البرنامج.
+// ============================================================
+export function itemUnits(item) {
+  const out = [];
+  const sackGrams = Number((item && item.sackWeightGrams) || 0);
+  if (sackGrams > 0) out.push({ key: "sack", name: "شيكارة", grams: sackGrams });
+  out.push({ key: "kg", name: "كجم", grams: 1000 });
+  const list = Array.isArray(item && item.units) ? item.units : [];
+  for (const u of list) {
+    const key = u && u.key ? String(u.key) : "";
+    const grams = Number(u && u.grams);
+    if (!key || !(grams > 0) || out.some((x) => x.key === key)) continue;
+    out.push({ key, name: u.name || key, grams });
+  }
+  return out;
+}
+// وحدة معينة من وحدات الصنف (بترجع الشيكارة لو المفتاح مش موجود)
+export function itemUnit(item, key) {
+  const units = itemUnits(item);
+  return units.find((u) => u.key === key) || units[0];
+}
+// الوحدة الافتراضية للصنف: اللي بتتعرض بيها الكميات
+export function itemDefaultUnit(item) {
+  const units = itemUnits(item);
+  const key = item && item.defaultUnit;
+  return units.find((u) => u.key === key) || units[0];
+}
+// كمية بالجرام → رقم بالوحدة
+export function qtyInUnit(grams, unit) {
+  if (!unit || !unit.grams) return 0;
+  return Number(grams || 0) / unit.grams;
+}
+// سعر أي وحدة مشتق من سعر الشيكارة بنسبة الوزن (الشيكارة هي الأصل)
+export function unitPriceOf(unit, sackPricePiastres, item) {
+  const sackGrams = Number((item && item.sackWeightGrams) || (unit && unit.grams) || 0);
+  if (!sackGrams || !unit) return 0;
+  return Math.round((Number(sackPricePiastres || 0) * unit.grams) / sackGrams);
+}
+// العكس: من سعر الوحدة لسعر الشيكارة
+export function sackPriceOf(unitPricePiastres, unit, item) {
+  const sackGrams = Number((item && item.sackWeightGrams) || (unit && unit.grams) || 0);
+  if (!unit || !unit.grams || !sackGrams) return Math.round(Number(unitPricePiastres || 0));
+  return Math.round((Number(unitPricePiastres || 0) * sackGrams) / unit.grams);
+}
+// عرض كمية: "2.50 شيكارة" أو "125.00 كجم"
+export function qtyLabel(grams, unit) {
+  const q = qtyInUnit(grams, unit);
+  const n = q.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return n + " " + (unit ? unit.name : "");
+}
+
 // متوسط التكلفة: بنحتفظ بقيمة المخزون بالقرش، والمتوسط = القيمة ÷ الوزن.
 // الأصناف القديمة (قبل متوسط التكلفة) بنحسب لها القيمة من سعر الشراء المسجل.
 export function avgCostOf(item) {
@@ -170,6 +224,9 @@ export async function createItem(item, user) {
     saleSackPricePiastres: Math.round(item.saleSackPricePiastres || 0),
     saleKiloPricePiastres: kiloPrice(item.saleSackPricePiastres || 0, item.sackWeightGrams),
     minSacks: Number(item.minSacks || 0),
+    // وحدات الصنف: الشيكارة والكيلو دايمًا موجودين، ودي الزيادة اللي بيضيفها المستخدم
+    units: Array.isArray(item.units) ? item.units : [],
+    defaultUnit: item.defaultUnit || "sack",
     createdAt: serverTimestamp(),
     createdBy: user.uid,
     createdByName: user.name || ""
@@ -210,7 +267,9 @@ export async function updateItem(id, item) {
     // سعر البيع بيتعدل من شاشة الصنف بس — فواتير البيع مش بتغيّره
     saleSackPricePiastres: Math.round(item.saleSackPricePiastres || 0),
     saleKiloPricePiastres: kiloPrice(item.saleSackPricePiastres || 0, item.sackWeightGrams),
-    minSacks: Number(item.minSacks || 0)
+    minSacks: Number(item.minSacks || 0),
+    units: Array.isArray(item.units) ? item.units : [],
+    defaultUnit: item.defaultUnit || "sack"
   });
 }
 

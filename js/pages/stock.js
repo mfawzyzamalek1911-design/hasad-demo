@@ -7,7 +7,8 @@ import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js
 import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate } from "../util.js";
 import {
   valueOfWeight as valOfWeight, adjustStock, resetWarehouseStock, updateItemSalePrice,
-  kiloPrice, avgCostOf, stockValueOf
+  kiloPrice, avgCostOf, stockValueOf,
+  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, qtyLabel, unitPriceOf
 } from "../db.js";
 import { loadWarehouses, loadPartners } from "../lookups.js";
 import { itemForm } from "../forms.js";
@@ -157,12 +158,18 @@ export async function render(el, ctx) {
               : r.low
                 ? `<span class="pill warn">تحت الحد (${num(r.minSacks)})</span>`
                 : '<span class="pill ok">متاح</span>';
+            const du = itemDefaultUnit(r);
+            const sackU = itemUnit(r, "sack");
+            const qty = qtyInUnit(r.weightGrams, du);
+            const second = du.key === "kg"
+              ? qtyInUnit(r.weightGrams, sackU).toFixed(2) + " شيكارة"
+              : kg(r.weightGrams) + " كجم";
             return `<tr class="click ${r.low ? "lowrow" : ""}" data-row="${r.id}" title="اضغط تفتح كارت الصنف">
               <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small><span class="m-pill">${chip}</span></td>
               <td class="wh" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
-              <td class="num"><b class="sacks">${r.sacks.toFixed(2)}</b> <small class="unit">شكارة</small><small class="kgsub">${kg(r.weightGrams)} كجم</small><small class="m-sale">بيع ${saleKilo ? money(saleKilo) : "—"} / كيلو</small></td>
+              <td class="num"><b class="sacks">${qty.toFixed(2)}</b> <small class="unit">${esc(du.name)}</small><small class="kgsub">${second}</small><small class="m-sale">بيع ${saleKilo ? money(saleKilo) : "—"} / كيلو</small></td>
               <td class="num">${money(avg)}</td>
-              <td class="num">${saleKilo ? money(saleKilo) : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
+              <td class="num">${saleKilo ? money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r)) + ' <small class="unit">/ ' + esc(du.name) + '</small>' : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
               <td class="num">${money(r.value)} <small class="unit">ج.م</small></td>
               <td>${chip}</td>
               <td class="acts">
@@ -262,7 +269,10 @@ export async function render(el, ctx) {
     const item = store.items.find((i) => i.id === itemId);
     if (!item) return;
     const avg = avgCostOf(item); // متوسط التكلفة للكيلو
-    const sackAvg = Math.round((avg * Number(item.sackWeightGrams || 0)) / 1000); // تكلفة الشكارة
+    const units = itemUnits(item);
+    const sackU = itemUnit(item, "sack");
+    let cardUnitKey = itemDefaultUnit(item).key; // الكارت بيتعرض بالوحدة دي (شيكارة افتراضيًا)
+
     const m = openModal({
       title: "كارت الصنف — " + item.name,
       wide: true,
@@ -293,50 +303,78 @@ export async function render(el, ctx) {
         return at - bt;
       });
       const current = Number((store.stock[itemId] || {}).weightGrams || 0);
-      let running = 0;
-      const rowsHtml = moves.map((mv) => {
-        const isIn = mv.type === "in";
-        const isAdj = mv.type === "adjust";
-        const delta = isIn ? Number(mv.weightGrams) : isAdj ? (String(mv.note || "").includes("زيادة") ? Number(mv.weightGrams) : -Number(mv.weightGrams)) : -Number(mv.weightGrams);
-        running += delta;
-        return `<tr>
-          <td class="num" style="text-align:right;width:100px">${fmtDate(mv.date)}</td>
-          <td style="width:90px"><span class="pill ${isIn ? "ok" : isAdj ? "warn" : "mute"}">${isIn ? "داخل" : isAdj ? "تسوية" : "خارج"}</span></td>
-          <td>${esc(mv.note || "")}</td>
-          <td class="code" style="width:90px">${esc(mv.refNo || "—")}</td>
-          <td class="num" style="width:100px">${isIn || (isAdj && delta > 0) ? kg(mv.weightGrams) : "—"}</td>
-          <td class="num" style="width:100px">${!isIn && !(isAdj && delta > 0) ? kg(mv.weightGrams) : "—"}</td>
-          <td class="num" style="width:110px;font-weight:700">${kg(running)}</td>
-        </tr>`;
-      }).join("");
 
-      m.body.innerHTML = `
-        <dl class="dl">
-          <div><dt>الكود</dt><dd class="code">${esc(item.code)}</dd></div>
-          <div><dt>المورد</dt><dd>${esc(item.supplierName || "—")}</dd></div>
-          <div><dt>المخزن</dt><dd>${esc(item.warehouseName || "—")}</dd></div>
-          <div><dt>متوسط التكلفة</dt><dd>${money(avg)} <span style="color:var(--ink-3);font-weight:400">/ كيلو</span>
-            <div class="cell-sub">${kg(item.sackWeightGrams)} كجم × ${money(avg)} = ${money(Math.round(avg * Number(item.sackWeightGrams || 0) / 1000))} ج.م للشكارة</div></dd></div>
-          <div><dt>آخر سعر شراء</dt><dd>${Number(item.lastPurchaseSackPricePiastres || item.sackPricePiastres || 0)
-            ? `${money(Number(item.lastPurchaseSackPricePiastres || item.sackPricePiastres))} ج.م / شكارة`
-            : "—"}
-            <div class="cell-sub">${item.lastPurchaseAt ? fmtDate(item.lastPurchaseAt) : ""}</div></dd></div>
-          <div><dt>سعر البيع</dt><dd>${Number(item.saleSackPricePiastres || 0)
-            ? `${money(item.saleSackPricePiastres)} ج.م / شكارة <span style="color:var(--ink-3);font-weight:400">(${money(item.saleKiloPricePiastres)} / كيلو)</span>`
-            : '<span class="pill bad">محتاج سعر بيع</span>'}</dd></div>
-          <div><dt>ربح الشكارة</dt><dd>${Number(item.saleSackPricePiastres || 0)
-            ? `<b style="color:${Number(item.saleSackPricePiastres) - sackAvg >= 0 ? "var(--accent-dk)" : "var(--red)"}">${money(Number(item.saleSackPricePiastres) - sackAvg)} ج.م</b>
-               <span style="color:var(--ink-3);font-weight:400">(${money(Number(item.saleKiloPricePiastres) - avg)} / كيلو)</span>`
-            : "—"}</dd></div>
-          <div><dt>قيمة المخزون</dt><dd>${money(stockValueOf(item, current))} ج.م</dd></div>
-          <div><dt>الرصيد الحالي</dt><dd style="font-weight:700">${(current / (item.sackWeightGrams || 1)).toFixed(2)} شكارة <span style="font-weight:400;color:var(--ink-3)">(${kg(current)} كجم)</span></dd></div>
-        </dl>
-        ${moves.length ? `
-        <div class="table-wrap"><table>
-          <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المستند</th>
-            <th>داخل (كجم)</th><th>خارج (كجم)</th><th>الرصيد</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table></div>` : `<div class="empty"><b>مفيش حركات للصنف ده لسه</b>أول استلام أو بيع هيظهر هنا.</div>`}`;
+      const paintCard = () => {
+        const u = itemUnit(item, cardUnitKey);
+        const qty = qtyInUnit(current, u);
+        const second = u.key === "kg"
+          ? qtyInUnit(current, sackU).toFixed(2) + " شيكارة"
+          : kg(current) + " كجم";
+        const unitSale = unitPriceOf(u, Number(item.saleSackPricePiastres || 0), item);
+        const unitCost = Math.round(Number(avg) * u.grams / 1000);
+        const unitProfit = unitSale - unitCost;
+        const unitLastBuy = unitPriceOf(u, Number(item.lastPurchaseSackPricePiastres || item.sackPricePiastres || 0), item);
+
+        // حركات الصنف بالوحدة المختارة
+        let running = 0;
+        const rows = moves.map((mv) => {
+          const isIn = mv.type === "in";
+          const isAdj = mv.type === "adjust";
+          const delta = isIn ? Number(mv.weightGrams) : isAdj ? (String(mv.note || "").includes("زيادة") ? Number(mv.weightGrams) : -Number(mv.weightGrams)) : -Number(mv.weightGrams);
+          running += delta;
+          const cell = (grams) => grams
+            ? `<b>${qtyInUnit(grams, u).toFixed(2)}</b> <small class="unit">${esc(u.name)}</small><small class="kgsub">${kg(grams)} كجم</small>`
+            : "—";
+          return `<tr>
+            <td class="num" style="text-align:right;width:100px">${fmtDate(mv.date)}</td>
+            <td style="width:90px"><span class="pill ${isIn ? "ok" : isAdj ? "warn" : "mute"}">${isIn ? "داخل" : isAdj ? "تسوية" : "خارج"}</span></td>
+            <td>${esc(mv.note || "")}</td>
+            <td class="code" style="width:90px">${esc(mv.refNo || "—")}</td>
+            <td class="num" style="width:110px">${isIn || (isAdj && delta > 0) ? cell(Number(mv.weightGrams)) : "—"}</td>
+            <td class="num" style="width:110px">${!isIn && !(isAdj && delta > 0) ? cell(Number(mv.weightGrams)) : "—"}</td>
+            <td class="num" style="width:120px">${cell(running)}</td>
+          </tr>`;
+        }).join("");
+
+        m.body.innerHTML = `
+          <div class="filters" style="padding:0 0 8px">
+            <div class="muted" style="font-size:11.5px;flex:1">الكميات والأسعار بالوحدة المختارة — والكيلو تحت كل رقم</div>
+            <select class="sel" id="card-unit" style="min-width:140px">
+              ${units.map((x) => `<option value="${x.key}" ${x.key === u.key ? "selected" : ""}>${esc(x.name)}</option>`).join("")}
+            </select>
+          </div>
+          <dl class="dl">
+            <div><dt>الكود</dt><dd class="code">${esc(item.code)}</dd></div>
+            <div><dt>المورد</dt><dd>${esc(item.supplierName || "—")}</dd></div>
+            <div><dt>المخزن</dt><dd>${esc(item.warehouseName || "—")}</dd></div>
+            <div><dt>متوسط التكلفة</dt><dd>${money(unitCost)} <span style="color:var(--ink-3);font-weight:400">/ ${esc(u.name)}</span>
+              <div class="cell-sub">${money(avg)} / كيلو · ${kg(u.grams)} كجم للوحدة</div></dd></div>
+            <div><dt>آخر سعر شراء</dt><dd>${Number(item.lastPurchaseSackPricePiastres || item.sackPricePiastres || 0)
+              ? `${money(unitLastBuy)} ج.م / ${esc(u.name)}`
+              : "—"}
+              <div class="cell-sub">${item.lastPurchaseAt ? fmtDate(item.lastPurchaseAt) : ""}</div></dd></div>
+            <div><dt>سعر البيع</dt><dd>${Number(item.saleSackPricePiastres || 0)
+              ? `${money(unitSale)} ج.م / ${esc(u.name)} <span style="color:var(--ink-3);font-weight:400">(${money(item.saleKiloPricePiastres)} / كيلو)</span>`
+              : '<span class="pill bad">محتاج سعر بيع</span>'}</dd></div>
+            <div><dt>الربح للوحدة</dt><dd>${Number(item.saleSackPricePiastres || 0)
+              ? `<b style="color:${unitProfit >= 0 ? "var(--accent-dk)" : "var(--red)"}">${money(unitProfit)} ج.م</b>
+                 <span style="color:var(--ink-3);font-weight:400">(${money(Number(item.saleKiloPricePiastres) - avg)} / كيلو)</span>`
+              : "—"}</dd></div>
+            <div><dt>قيمة المخزون</dt><dd>${money(stockValueOf(item, current))} ج.م</dd></div>
+            <div><dt>الرصيد الحالي</dt><dd style="font-weight:700">${qty.toFixed(2)} ${esc(u.name)} <span style="font-weight:400;color:var(--ink-3)">(${second})</span></dd></div>
+          </dl>
+          ${moves.length ? `
+          <div class="table-wrap"><table>
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المستند</th>
+              <th>داخل</th><th>خارج</th><th>الرصيد</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>` : `<div class="empty"><b>مفيش حركات للصنف ده لسه</b>أول استلام أو بيع هيظهر هنا.</div>`}`;
+
+        const sel = m.body.querySelector("#card-unit");
+        if (sel) sel.onchange = () => { cardUnitKey = sel.value; paintCard(); };
+      };
+
+      paintCard();
     } catch (err) {
       m.body.innerHTML = `<div class="empty"><b>حصل خطأ في تحميل الحركات</b>${esc(err.message || "")}</div>`;
     }

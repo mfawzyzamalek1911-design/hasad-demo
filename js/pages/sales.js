@@ -5,7 +5,8 @@
 
 import {
   db, COL, collection, doc, getDoc, getDocs, onSnapshot, query, orderBy,
-  createSale, valueOfWeight, isAdmin, cancelSale
+  createSale, valueOfWeight, isAdmin, cancelSale,
+  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf
 } from "../db.js";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
@@ -307,7 +308,8 @@ export async function render(el, ctx) {
         sackPricePiastres: Number(item.saleSackPricePiastres || Math.round(saleKilo * sackGrams / 1000)),
         kiloPricePiastres: saleKilo,
         availableGrams: available, sackWeightGrams: sackGrams,
-        unit: "sack" // الوحدة المعروضة في السطر: شكارة أو كجم
+        units: itemUnits(item),                 // وحدات الصنف (شيكارة، كجم، وأي وحدة زادها)
+        unit: itemDefaultUnit(item).key         // الوحدة اللي السطر بيتكتب بيها
       });
     }
     // بنفضّي البحث بعد الإضافة عشان كروت الأصناف ترجع تبان
@@ -316,26 +318,30 @@ export async function render(el, ctx) {
     paintLines();
   }
 
-  // سعر الوحدة المعروضة في السطر: سعر الشكارة لو الوحدة شكارة، وسعر الكيلو لو كجم
+  // وحدة السطر الحالية (أي وحدة من وحدات الصنف، والشيكارة هي الأصل)
+  function lineUnit(l) {
+    const list = Array.isArray(l.units) && l.units.length ? l.units : itemUnits({ sackWeightGrams: l.sackWeightGrams });
+    return list.find((u) => u.key === l.unit) || list[0];
+  }
+  const lineAsItem = (l) => ({ sackWeightGrams: l.sackWeightGrams });
+  function lineUnits(l) {
+    return Array.isArray(l.units) && l.units.length ? l.units : itemUnits({ sackWeightGrams: l.sackWeightGrams });
+  }
+  const unitName = (l) => (lineUnit(l) ? lineUnit(l).name : "شيكارة");
+  // سعر الوحدة المعروضة في السطر (مشتق من سعر الشيكارة بنسبة الوزن)
   function unitPrice(l) {
-    return l.unit === "kg" ? Number(l.kiloPricePiastres || 0) : Number(l.sackPricePiastres || 0);
+    return unitPriceOf(lineUnit(l), Number(l.sackPricePiastres || 0), lineAsItem(l));
   }
-  // إجمالي السطر = الكمية × سعر الوحدة (شكارة×سعر الشكارة، أو كجم×سعر الكيلو)
+  // إجمالي السطر = الكمية × سعر الوحدة
   function lineTotal(l) {
-    if (l.unit === "kg") return Math.round(l.weightGrams * Number(l.kiloPricePiastres || 0) / 1000);
-    const sacks = l.weightGrams / (l.sackWeightGrams || 1000);
-    return Math.round(sacks * Number(l.sackPricePiastres || 0));
+    return Math.round(qtyInUnit(l.weightGrams, lineUnit(l)) * unitPrice(l));
   }
-  // لما يتغيّر سعر الوحدة، بنشتق التاني (سعر الكيلو = سعر الشكارة ÷ وزن الشكارة)
+  // لما يتغيّر سعر الوحدة، بنرجّعه لسعر الشيكارة، والكيلو بيتحسب منها
   function setUnitPrice(l, value) {
     const v = Math.round(value);
-    if (l.unit === "kg") {
-      l.kiloPricePiastres = v;
-      l.sackPricePiastres = Math.round(v * (l.sackWeightGrams || 1000) / 1000);
-    } else {
-      l.sackPricePiastres = v;
-      l.kiloPricePiastres = l.sackWeightGrams ? Math.round(v * 1000 / l.sackWeightGrams) : v;
-    }
+    const sack = sackPriceOf(v, lineUnit(l), lineAsItem(l));
+    l.sackPricePiastres = sack;
+    l.kiloPricePiastres = l.sackWeightGrams ? Math.round(sack * 1000 / l.sackWeightGrams) : v;
   }
 
   // ---------- سطور الفاتورة ----------
@@ -358,15 +364,14 @@ export async function render(el, ctx) {
         <div class="il-edit">
           <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية">
           <div class="unit-sw">
-            <button type="button" class="${unit === "sack" ? "on" : ""}" data-u="${i}" data-unit="sack">شكارة</button>
-            <button type="button" class="${unit === "kg" ? "on" : ""}" data-u="${i}" data-unit="kg">كجم</button>
+            ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
           </div>
-          <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="${unit === "kg" ? "سعر الكيلو" : "سعر الشكارة"}">
+          <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}">
           <span class="il-total" data-t="${i}">${money(lineTotal(l))}</span>
         </div>
         <div class="il-sub">
-          <span>${unit === "sack" ? kg(l.weightGrams) + " كجم" : (l.weightGrams / (l.sackWeightGrams || 1000)).toFixed(2) + " شكارة"}</span>
-          <span>${unit === "sack" ? "سعر الشكارة — الكيلو " + money(l.kiloPricePiastres) : "سعر الكيلو — الشكارة " + money(l.sackPricePiastres)}</span>
+          <span>${kg(l.weightGrams)} كجم${unit !== "kg" ? "" : " · " + (l.weightGrams / (l.sackWeightGrams || 1000)).toFixed(2) + " شيكارة"}</span>
+          <span>الشيكارة ${money(l.sackPricePiastres)} · الكيلو ${money(l.kiloPricePiastres)}</span>
         </div>
       </div>`;
     }).join("");
@@ -378,7 +383,7 @@ export async function render(el, ctx) {
         const l = store.lines[i];
         const v = Number(String(inp.value).replace(/[,\s]/g, ""));
         if (!isFinite(v) || v <= 0) return;
-        const grams = Math.round(v * (l.unit === "kg" ? 1000 : (l.sackWeightGrams || 1000)));
+        const grams = Math.round(v * lineUnit(l).grams);
         l.weightGrams = Math.min(grams, l.availableGrams);
         refreshLine(i);
         paintTotals();
@@ -423,7 +428,7 @@ export async function render(el, ctx) {
 
   // عرض الكمية في الوحدة المختارة
   function displayQty(l) {
-    const v = l.unit === "kg" ? l.weightGrams / 1000 : l.weightGrams / (l.sackWeightGrams || 1000);
+    const v = qtyInUnit(l.weightGrams, lineUnit(l));
     return Number(v).toFixed(2);
   }
   // تحديث إجمالي سطر واحد والسطر الفرعي من غير إعادة رسم

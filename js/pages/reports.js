@@ -4,7 +4,8 @@
 // ============================================================
 
 import {
-  db, COL, collection, getDocs, query, where, onSnapshot, isAdmin, stockValueOf, avgCostOf
+  db, COL, collection, getDocs, query, where, onSnapshot, isAdmin, stockValueOf, avgCostOf,
+  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit
 } from "../db.js";
 import {
   esc, money, kg, num, fmtDate, todayISO, firstOfMonthISO, emptyState, toast, toastError
@@ -163,12 +164,12 @@ export async function render(el, ctx) {
           <div class="tools"><b style="font-size:12.5px">القيمة: ${money(totalValue)} ج.م</b></div></div>
         ${rows.length ? `<div class="table-wrap"><table>
           <thead><tr><th style="width:100px">الكود</th><th>الصنف</th><th>المخزن</th>
-            <th style="width:110px">الوزن</th><th style="width:100px">سعر الكيلو</th><th style="width:120px">القيمة</th></tr></thead>
+            <th style="width:130px">الرصيد</th><th style="width:100px">سعر الكيلو</th><th style="width:120px">القيمة</th></tr></thead>
           <tbody>${rows.map((r, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(r.code)}</td>
             <td class="item-name">${esc(r.name)}</td>
             <td class="muted">${esc(r.warehouseName || "—")}</td>
-            <td class="num">${kg(r.w)}</td>
+            <td class="num"><b>${qtyInUnit(r.w, itemDefaultUnit(r)).toFixed(2)}</b> <small class="unit">${esc(itemDefaultUnit(r).name)}</small><small class="kgsub">${kg(r.w)} كجم</small></td>
             <td class="num">${money(avgCostOf(r))}</td>
             <td class="total-cell">${money(r.value)}</td>
           </tr>`).join("")}</tbody>

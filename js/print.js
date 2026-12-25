@@ -24,9 +24,12 @@ function lineRows(lines) {
     const sackW = Number(l.sackWeightGrams || 0);
     const sacks = sackW ? weight / sackW : 0;
     const total = Number(l.totalPiastres || 0);
+    // الكمية بالوحدة اللي السطر اتكتب بيها (الشيكارة هي الأصل)
+    const qty = l.qtyUnits !== undefined ? Number(l.qtyUnits) : sacks;
+    const unitName = l.unitName || "شيكارة";
     return `<tr>
       <td>${esc(l.itemName || "")}<div style="font-size:9.5px;color:#6b7c73">${esc(l.itemCode || "")}</div></td>
-      <td class="num">${sackW ? sacks.toFixed(2) : "—"}</td>
+      <td class="num">${sackW || l.qtyUnits !== undefined ? qty.toFixed(2) + " " + esc(unitName) : "—"}</td>
       <td class="num">${kg(weight)}</td>
       <td class="num">${money(l.kiloPricePiastres)}</td>
       <td class="num">${money(total)}</td>
@@ -62,7 +65,7 @@ function buildDoc({ kind, invoice, lines, shop, format }) {
     </dl>
     <table>
       <thead><tr>
-        <th>الصنف</th><th style="width:60px">شكارة</th><th style="width:70px">كجم</th>
+        <th>الصنف</th><th style="width:80px">الكمية</th><th style="width:70px">كجم</th>
         <th style="width:70px">سعر الكيلو</th><th style="width:80px">الإجمالي</th>
       </tr></thead>
       <tbody>${lineRows(lines)}</tbody>
