@@ -548,8 +548,8 @@ html:not([data-theme="dark"]) .nav-sec,.nav-group-title{color:#98a0b0 !important
    عناصر مشتركة لكل صفحات الجداول: شريط تنقّل كبسولة، تابات،
    شيبس حالة بنقطة، منيو صف، شيك بوكس ملوّن
    ============================================================ */
-.pur-nav{display:flex;align-items:center;gap:4px;padding:5px;background:var(--card);border:1px solid var(--line);
-  border-radius:99px;margin-bottom:13px;overflow-x:auto;scrollbar-width:none}
+.pur-nav{display:inline-flex;width:auto;max-width:100%;align-items:center;gap:4px;padding:5px;background:var(--card);
+  border:1px solid var(--line);border-radius:99px;margin-bottom:13px;overflow-x:auto;scrollbar-width:none}
 .pur-nav::-webkit-scrollbar{display:none}
 .pur-nav-i{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 15px;border-radius:99px;border:0;
   background:transparent;color:var(--ink-2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
@@ -559,7 +559,7 @@ html:not([data-theme="dark"]) .nav-sec,.nav-group-title{color:#98a0b0 !important
 .pur-nav-i .n{font-size:10.5px;font-weight:800;background:var(--surface-2);color:var(--ink-2);border-radius:99px;padding:1px 7px}
 .pur-nav-i.on .n{background:rgba(255,255,255,.24);color:#fff}
 
-.pur-tabs{display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.pur-tabs{display:flex;width:auto;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .pur-tabs::-webkit-scrollbar{display:none}
 .pur-tab{position:relative;background:none;border:0;padding:12px 2px 11px;font-family:inherit;font-size:12.5px;font-weight:700;
   color:var(--ink-3);cursor:pointer;white-space:nowrap}
@@ -729,3 +729,10 @@ html:not([data-theme="dark"]) .nav-sec,.nav-group-title{color:#98a0b0 !important
 .stepper .step-line{width:26px;height:2px;border-radius:2px;background:var(--line)}
 [data-theme="dark"] .stepper .step.done i{background:#232b4a;color:#a9b4f8}
 [data-theme="dark"] .stepper .step.on i{background:#5566ee;border-color:#5566ee;color:#fff}
+
+/* توست بنفس الهوية */
+.toast.ok{background:#1f8a58}
+.toast.err{background:#c0433f}
+[data-theme="dark"] .toast{background:#232b4a;border:1px solid var(--line)}
+[data-theme="dark"] .toast.ok{background:#1c6b47}
+[data-theme="dark"] .toast.err{background:#8f3a36}
