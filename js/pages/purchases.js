@@ -184,9 +184,6 @@ export async function render(el, ctx) {
               </select></div>
             <div class="field"><label class="lbl">الخصم (ج.م)</label>
               <input class="input mono" id="h-discount" inputmode="decimal" value="${prev.discount || ""}" placeholder="0"></div>
-            <div class="field"><label class="lbl">ضريبة/مصاريف إضافية (ج.م)</label>
-              <input class="input mono" id="h-tax" inputmode="decimal" value="${prev.tax || ""}" placeholder="0">
-              <span class="hint">ضريبة القيمة المضافة بتتحسب لوحدها من سطور الفاتورة.</span></div>
             <div class="field" id="paid-field"><label class="lbl">المدفوع الآن (ج.م)</label>
               <input class="input mono" id="h-paid" inputmode="decimal" value="${prev.paid || ""}" placeholder="0"></div>
             <div class="field" style="grid-column:span 2"><label class="lbl">ملاحظات</label>
@@ -221,8 +218,10 @@ export async function render(el, ctx) {
       });
     };
     root.querySelector("#h-warehouse").onchange = () => paintLines();
-    ["h-discount", "h-tax", "h-paid", "h-paytype"].forEach((id) => {
-      root.querySelector("#" + id).addEventListener("input", () => {
+    ["h-discount", "h-paid", "h-paytype"].forEach((id) => {
+      const field = root.querySelector("#" + id);
+      if (!field) return;
+      field.addEventListener("input", () => {
         syncPaidWithType();
         paintTotals();
       });
@@ -246,7 +245,7 @@ export async function render(el, ctx) {
             date: h.date,
             paymentType: h.paymentType,
             discountPiastres: t.discount,
-            taxPiastres: t.tax || 0,
+            taxPiastres: 0,
             paidPiastres: t.paid,
             vatRatePercent: vatRate,
             note: h.note
@@ -288,11 +287,10 @@ export async function render(el, ctx) {
       if (h.paymentType) set("h-paytype", h.paymentType);
       if (h.note) set("h-note", h.note);
       set("h-discount", h.discountPiastres ? (Number(h.discountPiastres) / 100).toFixed(2).replace(/\.00$/, "") : "");
-      set("h-tax", h.taxPiastres ? (Number(h.taxPiastres) / 100).toFixed(2).replace(/\.00$/, "") : "");
-      store.lines = (d.lines || []).map((l) => {
+      store.lines = mergeSameLines((d.lines || []).map((l) => {
         const it = store.items.find((i) => i.id === l.itemId) || {};
         return { ...l, sackWeightGrams: Number(l.sackWeightGrams || it.sackWeightGrams || 0), vat: l.vat !== false, vatPercent: vatRate };
-      });
+      }));
       store.draftId = id;
       syncPaidWithType();
       if (h.paymentType === "partial") set("h-paid", (Number(h.paidPiastres || 0) / 100).toFixed(2).replace(/\.00$/, ""));
@@ -310,7 +308,6 @@ export async function render(el, ctx) {
       date: g("h-date").value,
       paymentType: g("h-paytype").value,
       discount: g("h-discount").value,
-      tax: g("h-tax") ? g("h-tax").value : "",
       paid: g("h-paid").value,
       note: g("h-note").value
     };
@@ -412,6 +409,26 @@ export async function render(el, ctx) {
       if (!qty || qty <= 0) return toast("عدد الشكارة لازم يكون رقم صحيح أكبر من صفر.", "err");
       if (!weight || weight <= 0) return toast("الوزن لازم يكون أكبر من صفر.", "err");
       if (!price || price <= 0) return toast("سعر الوحدة لازم يكون أكبر من صفر.", "err");
+      // نفس الصنف بنفس الوحدة ونفس السعر ونفس علامة الضريبة → بنجمعه على السطر الموجود
+      // بدل ما نفتح سطر جديد (لو السعر أو الضريبة مختلفين بنسيب سطر لوحده)
+      const vatOn = it.vat !== false;
+      const twin = store.lines.find((l) =>
+        l.itemId === it.id &&
+        (l.unit || "sack") === u.key &&
+        Math.round(Number(l.unitPricePiastres || 0)) === Math.round(price) &&
+        (l.vat !== false) === vatOn
+      );
+      if (twin) {
+        twin.qtyUnits = Number(twin.qtyUnits || 0) + qty;
+        twin.qtySacks = Number(twin.qtySacks || 0) + (it.sackWeightGrams ? weight / it.sackWeightGrams : qty);
+        twin.weightGrams = Number(twin.weightGrams || 0) + weight;
+        twin.serials = Array.isArray(twin.serials) ? twin.serials : [];
+        twin.noSerials = twin.noSerials !== false;
+        m.close();
+        paintLines();
+        toast(`${it.name} اتضاف على السطر الموجود — الإجمالي بقى ${num(twin.qtyUnits)} ${u.name}`, "ok");
+        return;
+      }
       store.lines.push({
         itemId: it.id,
         itemName: it.name,
@@ -713,14 +730,34 @@ export async function render(el, ctx) {
   function totals() {
     const subtotal = store.lines.reduce((s, l) => s + l.qtySacks * l.sackPricePiastres, 0);
     const discount = parseMoney(root.querySelector("#h-discount").value) || 0;
-    const tax = parseMoney(root.querySelector("#h-tax").value) || 0;
+    const tax = 0; // الضريبة بقت على السطور بس — مفيش ضريبة يدوية في الهيدر
     const vat = store.lines.reduce((a, l) => a + lineVatOf(l), 0);
-    const net = subtotal - discount + tax + vat;
+    const net = subtotal - discount + vat;
     const type = root.querySelector("#h-paytype").value;
     let paid = 0;
     if (type === "cash") paid = net;
     else if (type === "partial") paid = Math.min(parseMoney(root.querySelector("#h-paid").value) || 0, net);
     return { subtotal, discount, tax, vat, net, paid, due: net - paid };
+  }
+
+  // دمج السطور المكررة لنفس الصنف بنفس الوحدة والسعر وعلامة الضريبة
+  function mergeSameLines(lines) {
+    const out = [];
+    lines.forEach((l) => {
+      const twin = out.find((x) =>
+        x.itemId === l.itemId &&
+        (x.unit || "sack") === (l.unit || "sack") &&
+        Math.round(Number(x.unitPricePiastres || 0)) === Math.round(Number(l.unitPricePiastres || 0)) &&
+        (x.vat !== false) === (l.vat !== false)
+      );
+      if (!twin) { out.push({ ...l }); return; }
+      twin.qtyUnits = Number(twin.qtyUnits || 0) + Number(l.qtyUnits || 0);
+      twin.qtySacks = Number(twin.qtySacks || 0) + Number(l.qtySacks || 0);
+      twin.weightGrams = Number(twin.weightGrams || 0) + Number(l.weightGrams || 0);
+      twin.serials = [...(twin.serials || []), ...(l.serials || [])];
+      twin.noSerials = twin.noSerials !== false && l.noSerials !== false;
+    });
+    return out;
   }
 
   // ضريبة سطر مشتريات: من إجمالي السطر (شكارة × عدد)
@@ -739,7 +776,6 @@ export async function render(el, ctx) {
       <div class="tot-row"><span class="k">إجمالي الوزن</span><span class="v">${kg(totalWeight)} كجم</span></div>
       <div class="tot-row sep"><span class="k">الإجمالي قبل الخصم</span><span class="v">${money(t.subtotal)}</span></div>
       <div class="tot-row"><span class="k">الخصم</span><span class="v">${money(t.discount)}</span></div>
-      <div class="tot-row"><span class="k">ضريبة/مصاريف إضافية</span><span class="v">${money(t.tax || 0)}</span></div>
       ${vatRate > 0 ? `<div class="tot-row"><span class="k">ضريبة القيمة المضافة ${num(vatRate)}%</span><span class="v">${money(t.vat)}</span></div>` : ""}
       <div class="tot-row net"><span class="k">صافي الفاتورة</span><span class="v">${money(t.net)}</span></div>
       <div class="tot-row" style="padding-top:10px"><span class="k">المدفوع الآن</span><span class="v">${money(t.paid)}</span></div>
@@ -780,7 +816,6 @@ export async function render(el, ctx) {
         { k: "إجمالي الوزن", v: kg(totalWeight) + " كجم" },
         { k: "الإجمالي قبل الخصم", v: money(t.subtotal) + " ج.م" },
         { k: "الخصم", v: money(t.discount) + " ج.م" },
-        { k: "ضريبة/مصاريف إضافية", v: money(t.tax || 0) + " ج.م" },
         ...(t.vat ? [{ k: "ضريبة القيمة المضافة", v: money(t.vat) + " ج.م" }] : []),
         { k: "الصافي", v: money(t.net) + " ج.م" },
         { k: "المدفوع الآن", v: money(t.paid) + " ج.م" },
@@ -806,7 +841,7 @@ export async function render(el, ctx) {
           date: h.date,
           paymentType: h.paymentType,
           discountPiastres: t.discount,
-          taxPiastres: t.tax || 0,
+          taxPiastres: 0, // مفيش ضريبة يدوية — الضريبة بقت ضريبة قيمة مضافة على السطور
           paidPiastres: t.paid,
           vatRatePercent: vatRate,
           note: h.note
@@ -875,7 +910,6 @@ export async function render(el, ctx) {
         </table></div>
         <div class="kv"><span>الإجمالي قبل الخصم</span><b>${money(p.subtotalPiastres)}</b></div>
         <div class="kv"><span>الخصم</span><b>${money(p.discountPiastres)}</b></div>
-        ${Number(p.taxPiastres || 0) ? `<div class="kv"><span>ضريبة/مصاريف إضافية</span><b>${money(p.taxPiastres)}</b></div>` : ""}
         ${Number(p.vatPiastres || 0) > 0 ? `<div class="kv"><span>ضريبة القيمة المضافة${p.vatRatePercent ? " " + num(p.vatRatePercent) + "%" : ""}</span><b>${money(p.vatPiastres)}</b></div>` : ""}
         <div class="kv"><span>الصافي</span><b>${money(p.netPiastres)}</b></div>
         <div class="kv"><span>المدفوع</span><b>${money(p.paidPiastres)}</b></div>

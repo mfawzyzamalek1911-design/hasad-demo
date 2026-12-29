@@ -251,7 +251,7 @@ export async function render(el, ctx) {
       if (root.querySelector("#h-note")) root.querySelector("#h-note").value = h.note || "";
       if (root.querySelector("#h-discount"))
         root.querySelector("#h-discount").value = (Number(h.discountPiastres || 0) / 100).toFixed(2).replace(/\.00$/, "");
-      store.lines = (d.lines || []).map((l) => {
+      store.lines = mergeSameLines((d.lines || []).map((l) => {
         const it = store.items.find((i) => i.id === l.itemId) || {};
         const st = store.stock[l.itemId] || { weightGrams: 0 };
         return {
@@ -263,7 +263,7 @@ export async function render(el, ctx) {
           vat: l.vat !== false,
           vatPercent: vatRate
         };
-      });
+      }));
       store.draftId = id;
       syncPaid();
       if (h.paymentType === "partial" && root.querySelector("#h-paid"))
@@ -392,7 +392,18 @@ export async function render(el, ctx) {
     const sackGrams = Number(item.sackWeightGrams || 0) || 1000;
     const grams = Math.min(available, presetGrams || sackGrams);
 
-    const existing = store.lines.find((l) => l.itemId === item.id);
+    // نفس الصنف بنفس الوحدة ونفس سعر البيع ونفس علامة الضريبة → بنجمعه على السطر الموجود
+    // ولو السعر أو الضريبة مختلفين، بنفتح سطر جديد عشان ما نغيّرش سعر كتبه بنفسه
+    const unitKey = itemDefaultUnit(item).key;
+    const newSack = Number(item.saleSackPricePiastres || Math.round(saleKilo * sackGrams / 1000));
+    const newUnitPrice = Math.round(unitPriceOf(itemDefaultUnit(item), newSack, item));
+    const vatOn = item.vat !== false;
+    const existing = store.lines.find((l) =>
+      l.itemId === item.id &&
+      (l.unit || "sack") === unitKey &&
+      Math.round(unitPrice(l)) === newUnitPrice &&
+      (l.vat !== false) === vatOn
+    );
     if (existing) {
       existing.weightGrams = Math.min(existing.availableGrams, existing.weightGrams + grams);
     } else {
@@ -432,6 +443,22 @@ export async function render(el, ctx) {
   function lineTotal(l) {
     return Math.round(qtyInUnit(l.weightGrams, lineUnit(l)) * unitPrice(l));
   }
+  // دمج السطور المكررة لنفس الصنف بنفس الوحدة والسعر وعلامة الضريبة
+  function mergeSameLines(lines) {
+    const out = [];
+    lines.forEach((l) => {
+      const twin = out.find((x) =>
+        x.itemId === l.itemId &&
+        (x.unit || "sack") === (l.unit || "sack") &&
+        Math.round(unitPrice(x)) === Math.round(unitPrice(l)) &&
+        (x.vat !== false) === (l.vat !== false)
+      );
+      if (!twin) { out.push({ ...l }); return; }
+      twin.weightGrams = Number(twin.weightGrams || 0) + Number(l.weightGrams || 0);
+    });
+    return out;
+  }
+
   // ضريبة السطر: بتتحسب من إجمالي السطر لما السطر يكون عليه ضريبة
   function lineVatOf(l) {
     return lineVat(lineTotal(l), vatRate, l.vat !== false);
