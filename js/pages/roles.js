@@ -30,8 +30,12 @@ export async function render(el, ctx) {
         <h1>الأدوار والصلاحيات <span class="sub">كل دور بيحدد اللي صاحبه يشوفه ويعمله</span></h1>
       </div>
       <div class="head-actions">
-        <button class="btn" id="seed-roles">القوالب الجاهزة</button>
-        ${canEdit ? '<button class="btn primary" id="add-role">إضافة دور</button>' : ""}
+        <button class="btn" id="seed-roles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          القوالب الجاهزة</button>
+        ${canEdit ? `<button class="btn green" id="add-role">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          إضافة دور</button>` : ""}
       </div>
     </div>
     <div class="card">
@@ -78,24 +82,30 @@ export async function render(el, ctx) {
       return;
     }
     box.innerHTML = `
-      <div class="table-wrap"><table class="itable">
-        <thead><tr><th>الدور</th><th>الوصف</th><th style="width:140px">الصلاحيات المفتوحة</th>
-          <th style="width:120px">المستخدمين</th><th style="width:200px">إجراءات</th></tr></thead>
+      <div class="table-wrap"><table class="itable role-table">
+        <thead><tr><th>الدور</th><th style="width:150px">الصلاحيات المفتوحة</th>
+          <th style="width:120px">المستخدمين</th><th style="width:250px">إجراءات</th></tr></thead>
         <tbody>
-          ${store.roles.map((r, i) => {
+          ${store.roles.map((r) => {
             const n = permCount(r.perms);
             const total = PERM_SECTIONS.length * PERM_ACTIONS.length;
             const count = usersOfRole(r.id).length;
-            return `<tr class="${i % 2 ? "alt" : ""}">
-              <td class="item-name">${esc(r.name || "—")}${r.builtin ? ' <span class="pill mute">قالب</span>' : ""}</td>
-              <td class="muted" style="font-size:12px">${esc(r.desc || "—")}</td>
-              <td class="num">${num(n)} من ${num(total)}</td>
-              <td class="num">${num(count)}</td>
-              <td style="white-space:nowrap">
-                ${canEdit ? `<button class="mini" data-edit="${r.id}">تعديل</button>
-                <button class="mini" data-copy="${r.id}">نسخ</button>
-                <button class="mini" data-del="${r.id}">حذف</button>` : "—"}
-              </td>
+            return `<tr>
+              <td><div class="role-cell">
+                <span class="role-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg></span>
+                <span class="role-txt"><b>${esc(r.name || "—")}${r.builtin ? ' <span class="pill mute">قالب</span>' : ""}</b>
+                  <small>${esc(r.desc || "—")}</small></span>
+              </div></td>
+              <td class="role-num"><b>${num(n)}</b><small>من ${num(total)}</small></td>
+              <td class="role-num"><b>${num(count)}</b><small>${count === 1 ? "مستخدم" : "مستخدمين"}</small></td>
+              <td><div class="role-acts">
+                ${canEdit ? `<button class="u-btn" data-edit="${r.id}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg> تعديل</button>
+                  <button class="u-btn" data-copy="${r.id}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg> نسخ</button>
+                  <button class="u-btn danger" data-del="${r.id}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg> حذف</button>` : "—"}
+              </div></td>
             </tr>`;
           }).join("")}
         </tbody>
@@ -142,22 +152,17 @@ export async function render(el, ctx) {
           <div class="field"><label class="lbl">وصف قصير</label>
             <input class="input" id="rd-desc" value="${esc(base.desc || "")}" placeholder="شوف الفواتير والتقارير بس"></div>
         </div>
-        <div class="table-wrap"><table class="itable perm-matrix">
-          <thead><tr>
-            <th>القسم</th>
-            ${PERM_ACTIONS.map((a) => `<th style="width:86px">${esc(a.label)}</th>`).join("")}
-            <th style="width:86px">الكل</th>
-          </tr></thead>
-          <tbody>
-            ${PERM_SECTIONS.map((s) => `<tr data-sec="${s.key}">
-              <td class="item-name">${esc(s.label)}</td>
-              ${PERM_ACTIONS.map((a) => `<td class="num">
+        <div class="perm-cards">
+          ${PERM_SECTIONS.map((s) => `<div class="perm-card">
+            <div class="perm-head"><b>${esc(s.label)}</b>
+              <button class="perm-all" data-all="${s.key}">الكل</button></div>
+            <div class="perm-chips">
+              ${PERM_ACTIONS.map((a) => `<label class="pchip p-${a.key}">
                 <input type="checkbox" data-perm="${s.key}.${a.key}" ${perms[s.key + "." + a.key] ? "checked" : ""}>
-              </td>`).join("")}
-              <td class="num"><button class="mini" data-all="${s.key}">الكل</button></td>
-            </tr>`).join("")}
-          </tbody>
-        </table></div>
+                <span>${esc(a.label)}</span></label>`).join("")}
+            </div>
+          </div>`).join("")}
+        </div>
         <p style="font-size:11.5px;color:var(--ink-3);line-height:1.9;margin-top:9px">
           لازم يفضل على الأقل مستخدم نشط واحد يقدر يدير المستخدمين، وإلا مش هتقدر تعدّل الأدوار أو تضيف موظفين تاني.
         </p>`,

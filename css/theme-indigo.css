@@ -984,3 +984,51 @@ table td.total-cell{text-align:left;font-variant-numeric:tabular-nums;font-weigh
 .inv-ico svg{width:15px;height:15px}
 .inv-table tbody td{padding:13px 12px!important}
 [data-theme="dark"] .inv-ico{background:#232b4a;color:#a9b4f8}
+
+/* ---------- زر أخضر: توكين واحد يتغيّر من هنا ---------- */
+:root{--cta-green:#17A673;--cta-green-dk:#128A5F;--cta-green-soft:#E9F8F1;--cta-green-line:#BEE9D7}
+[data-theme="dark"]{--cta-green:#1FA97C;--cta-green-dk:#25BA88;--cta-green-soft:#123028;--cta-green-line:#1E4D3E}
+.btn.green{background:var(--cta-green)!important;border-color:var(--cta-green)!important;color:#fff!important;
+  box-shadow:0 1px 2px rgba(23,166,115,.24)}
+.btn.green:hover{background:var(--cta-green-dk)!important;border-color:var(--cta-green-dk)!important}
+.btn svg{width:15px;height:15px;flex:0 0 15px}
+
+/* ---------- جدول الأدوار ---------- */
+.role-table tbody td{padding:13px 12px!important;vertical-align:middle}
+.role-cell{display:flex;align-items:center;gap:10px}
+.role-ico{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent-dk)}
+.role-ico svg{width:17px;height:17px}
+.role-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.role-txt b{font-size:12.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:6px}
+.role-txt small{font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.role-num{text-align:center}
+.role-num b{display:block;font-size:13px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.role-num small{display:block;font-size:10.5px;color:var(--ink-3);margin-top:1px}
+.role-acts{display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.u-btn.danger{color:var(--red-ink);border-color:#f2d3d2;background:#fdf3f3}
+.u-btn.danger:hover{background:var(--red-soft);border-color:var(--red);color:var(--red-ink)}
+[data-theme="dark"] .u-btn.danger{background:#2c1c22;border-color:#4a2b31;color:#f2a19c}
+[data-theme="dark"] .role-ico{background:#232b4a;color:#a9b4f8}
+
+/* ---------- كروت الصلاحيات ---------- */
+.perm-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 4px}
+.perm-card{border:1px solid var(--line);border-radius:12px;padding:10px 11px;background:var(--card)}
+.perm-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.perm-head b{font-size:12px;font-weight:800;color:var(--ink)}
+.perm-all{height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--line);
+  background:var(--card);color:var(--ink-2);font-family:inherit;font-size:10.5px;font-weight:700;cursor:pointer}
+.perm-all:hover{border-color:var(--accent);color:var(--accent-dk)}
+.perm-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{position:relative;cursor:pointer}
+.pchip input{position:absolute;opacity:0;width:0;height:0}
+.pchip span{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;
+  border:1px solid var(--line);background:var(--card);font-size:11px;font-weight:700;color:var(--ink-3);
+  transition:background .12s,border-color .12s,color .12s}
+.pchip:hover span{border-color:var(--accent)}
+.pchip input:checked + span{color:#fff}
+.pchip.p-view input:checked + span{background:#5A6BF0;border-color:#5A6BF0}
+.pchip.p-add input:checked + span{background:var(--cta-green);border-color:var(--cta-green)}
+.pchip.p-edit input:checked + span{background:#D99A2B;border-color:#D99A2B}
+.pchip.p-delete input:checked + span{background:var(--red);border-color:var(--red)}
+.pchip input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
