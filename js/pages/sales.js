@@ -14,6 +14,7 @@ import {
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
 } from "../util.js";
 import { printDialog } from "../print.js";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -717,63 +718,277 @@ export async function render(el, ctx) {
   }
 
   // ============================ آخر الفواتير ============================
+  const sflt = { q: "", type: "all", from: "", to: "" };
+  const ssort = { key: "date", dir: "desc" };
+  const ssel = new Set();
+
+  function sStats() {
+    const act = store.sales.filter((x) => x.status !== "cancelled");
+    const paid = act.filter((x) => x.netPiastres - x.paidPiastres <= 0).length;
+    const due = act.filter((x) => x.netPiastres - x.paidPiastres > 0);
+    return {
+      total: act.length,
+      cancelled: store.sales.length - act.length,
+      paid,
+      due: due.length,
+      dueSum: due.reduce((a, x) => a + (x.netPiastres - x.paidPiastres), 0),
+      net: act.reduce((a, x) => a + (x.netPiastres || 0), 0),
+      profit: act.reduce((a, x) => a + (x.profitPiastres || 0), 0),
+      returned: act.reduce((a, x) => a + (x.returnedPiastres || 0), 0)
+    };
+  }
+
+  function sFiltered() {
+    const q = sflt.q.trim().toLowerCase();
+    let out = store.sales.filter((x) => {
+      const isCan = x.status === "cancelled";
+      if (!showCancelled && isCan) return false;
+      if (sflt.type !== "all" && (x.paymentType || "cash") !== sflt.type) return false;
+      if (sflt.from && String(x.date || "") < sflt.from) return false;
+      if (sflt.to && String(x.date || "") > sflt.to) return false;
+      if (q) {
+        const hay = [x.invoiceNo, x.customerName, x.createdByName, x.note].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const dir = ssort.dir === "asc" ? 1 : -1;
+    return out.slice().sort((a, b) => {
+      let r = 0;
+      if (ssort.key === "net") r = (a.netPiastres || 0) - (b.netPiastres || 0);
+      else if (ssort.key === "due") r = (a.netPiastres - a.paidPiastres) - (b.netPiastres - b.paidPiastres);
+      else if (ssort.key === "customer") r = String(a.customerName || "").localeCompare(String(b.customerName || ""), "ar");
+      else r = String(a.date || "").localeCompare(String(b.date || "")) || String(a.invoiceNo || "").localeCompare(String(b.invoiceNo || ""));
+      return r * dir;
+    });
+  }
+
+  function sStatus(x) {
+    if (x.status === "cancelled") return { cls: "bad", txt: "ملغي" };
+    const rem = x.netPiastres - x.paidPiastres;
+    if (rem <= 0) return { cls: "ok", txt: "مدفوعة" };
+    if (x.paidPiastres > 0) return { cls: "warn", txt: "سداد جزئي" };
+    return { cls: "mute", txt: "آجل" };
+  }
+
   function paintList() {
     view = "list";
     const admin = isAdmin(ctx.profile);
-    const list = store.sales.filter((s) => showCancelled || s.status !== "cancelled");
+    const st = sStats();
+    const rows = sFiltered();
     root.innerHTML = `
-      <div class="page-head">
-        <div>
-          <div class="crumbs"><span>البيع</span><span>/</span><b>آخر الفواتير</b></div>
-          <h1>البيع <span class="sub">${list.length} فاتورة مسجلة</span></h1>
-        </div>
-        <div class="head-actions">
-          <div class="chips">
-            <button class="chip" id="chip-new">ورقة مفتوحة</button>
-            <button class="chip on" id="chip-list">آخر الفواتير</button>
-            <button class="chip ${showCancelled ? "on" : ""}" id="chip-cancelled">${showCancelled ? "إخفاء الملغى" : "عرض الملغى"}</button>
-          </div>
-          <button class="btn primary" id="new-sale">فاتورة بيع جديدة</button>
-        </div>
+      ${head({
+        crumbs: ["البيع", "آخر الفواتير"],
+        title: "فواتير البيع",
+        sub: "كل فاتورة بتخصم الوزن من المخزن وبتحدّث الخزنة ورصيد العميل.",
+        actions: btnPri("new-sale", "فاتورة بيع جديدة", I.plus, st.due ? num(st.due) : "") + btnOut("chip-cancelled", showCancelled ? "إخفاء الملغى" : "عرض الملغى", I.list)
+      })}
+      <div id="sal-nav">${nav([
+        { k: "list", label: "آخر الفواتير", count: num(st.total) },
+        { k: "new", label: "ورقة مفتوحة" }
+      ], "list")}</div>
+      ${kpiWrap([
+        kpi({ tone: "a", label: "إجمالي الفواتير", value: num(st.total), sub: `${num(st.total)} فاتورة · ${num(st.cancelled)} ملغاة`, icon: I.doc }),
+        kpi({ tone: "b", label: "عليها متبقي", value: num(st.due), sub: "فاتورة محتاجة تحصيل", icon: I.clock }),
+        kpi({ tone: "c", label: "مدفوعة", value: num(st.paid), sub: "فاتورة مسددة بالكامل", icon: I.check }),
+        kpi({ tone: "d", label: "إجمالي المتبقي", value: money(st.dueSum), sub: "ج.م مستحقة على العملاء", icon: I.wallet }),
+        admin
+          ? kpi({ tone: "e", label: "الربح التقديري", value: money(st.profit), sub: "ج.م على الفواتير النشطة", icon: I.tax })
+          : kpi({ tone: "e", label: "المرتجع", value: money(st.returned), sub: "ج.م مرتجعة من الفواتير", icon: I.tax })
+      ])}
+      <div class="pur-filters">
+        <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="sf-q" placeholder="رقم الفاتورة، العميل، الكاشير…" value="${esc(sflt.q)}"></div></label>
+        <label class="pur-f"><span>الدفع</span>
+          <select class="pur-sel" id="sf-type">
+            <option value="all">كل الأنواع</option>
+            <option value="cash">نقدي</option>
+            <option value="credit">آجل</option>
+            <option value="partial">دفعة</option>
+          </select>
+        </label>
+        <label class="pur-f"><span>من</span><div class="pur-in">${I.cal}<input type="date" id="sf-from" value="${sflt.from}"></div></label>
+        <label class="pur-f"><span>إلى</span><div class="pur-in">${I.cal}<input type="date" id="sf-to" value="${sflt.to}"></div></label>
+        <button class="pur-reset" id="sf-reset" title="إعادة ضبط الفلاتر">${I.reset}</button>
       </div>
-      <div class="card">
-        ${list.length ? `<div class="table-wrap"><table>
-          <thead><tr>
-            <th style="width:100px">الفاتورة</th><th style="width:110px">التاريخ</th><th>العميل</th>
-            <th style="width:120px">الصافي</th><th style="width:110px">المدفوع</th><th style="width:110px">الباقي</th>
-            <th style="width:90px">الدفع</th>${admin ? '<th style="width:110px">ربح تقديري</th>' : ""}<th style="width:120px">بواسطة</th><th style="width:80px"></th>
-          </tr></thead>
-          <tbody>
-            ${list.map((s, i) => `<tr class="click ${i % 2 ? "alt" : ""}" data-open="${s.id}" style="${s.status === "cancelled" ? "opacity:.55" : ""}">
-              <td class="code">${esc(s.invoiceNo)}${s.status === "cancelled" ? ' <span class="pill bad">ملغي</span>' : ""}</td>
-              <td class="num" style="text-align:right">${fmtDate(s.date)}</td>
-              <td class="item-name">${esc(s.customerName || "عميل نقدي")}</td>
-              <td class="total-cell">${money(s.netPiastres)}</td>
-              <td class="num">${money(s.paidPiastres)}</td>
-              <td class="num" style="font-weight:700;color:${s.netPiastres - s.paidPiastres > 0 ? "var(--red)" : "var(--ink)"}">${money(s.netPiastres - s.paidPiastres)}</td>
-              <td><span class="pill ${s.paymentType === "cash" ? "ok" : s.paymentType === "partial" ? "warn" : "mute"}">${PAY_LABEL[s.paymentType] || "نقدي"}</span></td>
-              ${admin ? `<td class="num">${money(s.profitPiastres || 0)}</td>` : ""}
-              <td class="muted">${esc(s.createdByName || "—")}</td>
-              <td><button class="mini" data-print-row="${s.id}">طباعة</button></td>
-            </tr>`).join("")}
-          </tbody></table></div>` : emptyState("مفيش فواتير بيع لسه", "أول فاتورة هتظهر هنا أول ما تحفظها.")}
+      <div class="pur-card">
+        <div class="pur-bar" id="sal-bar"></div>
+        <div class="table-wrap">
+          <table class="pur-table">
+            <thead><tr>
+              <th class="pur-ck" style="width:38px"><input type="checkbox" id="sal-ckall" title="تحديد الكل"></th>
+              <th style="width:120px">الفاتورة</th>
+              <th class="sortable" data-sort="date" style="width:120px">التاريخ <span class="pur-arrow" data-arrow="date">▾</span></th>
+              <th class="sortable" data-sort="customer">العميل <span class="pur-arrow" data-arrow="customer">▾</span></th>
+              <th class="sortable" data-sort="net" style="width:140px">الصافي <span class="pur-arrow" data-arrow="net">▾</span></th>
+              <th style="width:110px">المدفوع</th>
+              <th class="sortable" data-sort="due" style="width:110px">الباقي <span class="pur-arrow" data-arrow="due">▾</span></th>
+              <th style="width:110px">الحالة</th>
+              ${admin ? '<th style="width:110px">ربح تقديري</th>' : ""}
+              <th style="width:110px"></th>
+            </tr></thead>
+            <tbody id="sal-body"></tbody>
+          </table>
+        </div>
+        <div class="pur-foot" id="sal-foot"></div>
       </div>`;
-    root.querySelector("#chip-new").onclick = () => paintNew();
+
+    const navBox = root.querySelector("#sal-nav");
+    if (navBox) navBox.querySelectorAll("[data-nav]").forEach((b) => {
+      b.onclick = () => { if (b.dataset.nav === "new") paintNew(); };
+    });
     root.querySelector("#new-sale").onclick = () => paintNew();
     root.querySelector("#chip-cancelled").onclick = () => { showCancelled = !showCancelled; paintList(); };
-    root.querySelectorAll("[data-open]").forEach((tr) => {
-      tr.onclick = (e) => {
-        if (e.target.closest("[data-print-row]")) return;
-        showSale(store.sales.find((s) => s.id === tr.dataset.open));
+
+    const q = root.querySelector("#sf-q");
+    if (q) q.oninput = () => { sflt.q = q.value; paintSalesRows(); };
+    const ty = root.querySelector("#sf-type");
+    if (ty) { ty.value = sflt.type; ty.onchange = () => { sflt.type = ty.value; paintSalesRows(); }; }
+    const ff = root.querySelector("#sf-from");
+    const ft = root.querySelector("#sf-to");
+    if (ff) ff.onchange = () => { sflt.from = ff.value; paintSalesRows(); };
+    if (ft) ft.onchange = () => { sflt.to = ft.value; paintSalesRows(); };
+    root.querySelector("#sf-reset").onclick = () => { sflt.q = ""; sflt.type = "all"; sflt.from = ""; sflt.to = ""; paintList(); };
+    root.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.sort;
+        if (ssort.key === k) ssort.dir = ssort.dir === "asc" ? "desc" : "asc";
+        else { ssort.key = k; ssort.dir = k === "date" ? "desc" : "asc"; }
+        paintSalesRows();
       };
     });
-    // طباعة من القايمة نفسها
-    root.querySelectorAll("[data-print-row]").forEach((b) => {
-      b.onclick = async () => {
-        const s = store.sales.find((x) => x.id === b.dataset.printRow);
-        if (!s) return;
-        const snap = await getDocs(collection(db, COL.sales, s.id, "lines"));
-        printDialog({ kind: "sale", invoice: s, lines: snap.docs.map((d) => d.data()) });
+
+    paintSalesRows();
+  }
+
+  function paintSalesRows() {
+    const admin = isAdmin(ctx.profile);
+    const body = root.querySelector("#sal-body");
+    if (!body) return;
+    const rows = sFiltered();
+    const ids = new Set(rows.map((x) => x.id));
+    [...ssel].forEach((id) => { if (!ids.has(id)) ssel.delete(id); });
+
+    root.querySelectorAll("th[data-sort]").forEach((th) => {
+      const a = th.querySelector(".pur-arrow");
+      if (!a) return;
+      const on = th.dataset.sort === ssort.key;
+      a.classList.toggle("on", on);
+      a.textContent = on ? (ssort.dir === "asc" ? "▲" : "▼") : "▾";
+    });
+
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="${admin ? 10 : 9}" style="padding:0">${emptyState(
+        store.sales.length ? "مفيش فواتير مطابقة للفلاتر" : "مفيش فواتير بيع لسه",
+        store.sales.length ? "غيّر الفلاتر أو اضغط إعادة الضبط." : "أول فاتورة هتظهر هنا أول ما تحفظها."
+      )}</td></tr>`;
+    } else {
+      body.innerHTML = rows.map((x) => {
+        const rem = x.netPiastres - x.paidPiastres;
+        const stt = sStatus(x);
+        const isSel = ssel.has(x.id);
+        const when = x.createdAt ? fmtDateTime(x.createdAt).split(" ").slice(1).join(" ") : "";
+        return `<tr class="pur-row ${isSel ? "on" : ""} ${x.status === "cancelled" ? "can" : ""}" data-open="${x.id}">
+          <td class="pur-ck"><input type="checkbox" data-ck="${x.id}" ${isSel ? "checked" : ""}></td>
+          <td class="pur-doc"><b>${esc(x.invoiceNo)}</b><small>${esc(x.createdByName || "—")}</small></td>
+          <td class="pur-doc"><b>${fmtDate(x.date)}</b><small>${when || "—"}</small></td>
+          <td class="pur-sup"><b>${esc(x.customerName || "عميل نقدي")}</b><small>${esc(PAY_LABEL[x.paymentType] || "نقدي")}</small></td>
+          <td class="pur-amt"><b>${money(x.netPiastres)}</b><small>منها ض.ق.م ${money(x.vatPiastres || 0)}</small></td>
+          <td class="pur-num paid">${money(x.paidPiastres)}</td>
+          <td class="pur-num ${rem > 0 ? "red" : ""}">${money(rem)}</td>
+          <td><span class="spill ${stt.cls}"><i></i>${esc(stt.txt)}</span></td>
+          ${admin ? `<td class="pur-num">${money(x.profitPiastres || 0)}</td>` : ""}
+          <td><div class="pur-act">
+            <button class="pur-ibtn" data-print-row="${x.id}" title="طباعة">${I.print}</button>
+            <button class="pur-view" data-view="${x.id}">${I.eye} عرض</button>
+            ${dots(x.id, [
+              { act: "open", label: "عرض الفاتورة", icon: I.eye },
+              { act: "print", label: "طباعة", icon: I.print },
+              { act: "copy", label: "نسخ رقم الفاتورة", icon: I.copy }
+            ])}
+          </div></td>
+        </tr>`;
+      }).join("");
+    }
+
+    const bar = root.querySelector("#sal-bar");
+    if (bar) {
+      if (ssel.size) {
+        bar.classList.add("on");
+        bar.innerHTML = `<div class="pur-sel-info">${num(ssel.size)} فاتورة محددة</div>
+          <div class="pur-sel-acts">
+            <button class="pur-btn pri sm" id="sal-csv">${I.csv} تصدير CSV</button>
+            <button class="pur-btn out sm" id="sal-copy">${I.copy} نسخ الأرقام</button>
+            <button class="pur-btn ghost sm" id="sal-clear">إلغاء التحديد</button>
+          </div>`;
+        bar.querySelector("#sal-csv").onclick = () => exportCsv("hasad-sales",
+          ["رقم الفاتورة", "التاريخ", "العميل", "الصافي", "المدفوع", "الباقي", "الضريبة", "الحالة", "الكاشير"],
+          rows.filter((x) => ssel.has(x.id)).map((x) => [x.invoiceNo, fmtDate(x.date), x.customerName || "عميل نقدي",
+            money(x.netPiastres), money(x.paidPiastres), money(x.netPiastres - x.paidPiastres),
+            money(x.vatPiastres || 0), sStatus(x).txt, x.createdByName || ""]));
+        bar.querySelector("#sal-copy").onclick = () => {
+          navigator.clipboard.writeText(rows.filter((x) => ssel.has(x.id)).map((x) => x.invoiceNo).join("\n"))
+            .then(() => toast("اتنسخت أرقام " + ssel.size + " فاتورة"))
+            .catch(() => toast("المتصفح مش سامح بالنسخ", "err"));
+        };
+        bar.querySelector("#sal-clear").onclick = () => { ssel.clear(); paintSalesRows(); };
+      } else { bar.classList.remove("on"); bar.innerHTML = ""; }
+    }
+
+    const foot = root.querySelector("#sal-foot");
+    if (foot) {
+      const net = rows.reduce((a, x) => a + (x.netPiastres || 0), 0);
+      const due = rows.reduce((a, x) => a + Math.max(0, x.netPiastres - x.paidPiastres), 0);
+      foot.innerHTML = `<span>عرض ${num(rows.length)} من ${num(store.sales.length)} فاتورة</span>
+        <span>إجمالي المعروض ${money(net)} ج.م · الباقي ${money(due)} ج.م</span>`;
+    }
+
+    const ckAll = root.querySelector("#sal-ckall");
+    if (ckAll) {
+      ckAll.checked = rows.length > 0 && rows.every((x) => ssel.has(x.id));
+      ckAll.onchange = () => {
+        if (ckAll.checked) rows.forEach((x) => ssel.add(x.id));
+        else rows.forEach((x) => ssel.delete(x.id));
+        paintSalesRows();
+      };
+    }
+    body.querySelectorAll("[data-ck]").forEach((cb) => {
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (cb.checked) ssel.add(cb.dataset.ck); else ssel.delete(cb.dataset.ck);
+        paintSalesRows();
+      };
+    });
+    bindMenus(body, (act, id) => {
+      const x = store.sales.find((v) => v.id === id);
+      if (!x) return;
+      if (act === "open") showSale(x);
+      if (act === "print") {
+        getDocs(collection(db, COL.sales, x.id, "lines")).then((snap) => {
+          printDialog({ kind: "sale", invoice: x, lines: snap.docs.map((d) => d.data()) });
+        });
+      }
+      if (act === "copy") {
+        navigator.clipboard.writeText(x.invoiceNo)
+          .then(() => toast("اتنسخ رقم الفاتورة " + x.invoiceNo))
+          .catch(() => toast("المتصفح مش سامح بالنسخ", "err"));
+      }
+    });
+    body.querySelectorAll("[data-print-row]").forEach((b) => {
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        const x = store.sales.find((v) => v.id === b.dataset.printRow);
+        if (!x) return;
+        const snap = await getDocs(collection(db, COL.sales, x.id, "lines"));
+        printDialog({ kind: "sale", invoice: x, lines: snap.docs.map((d) => d.data()) });
+      };
+    });
+    body.querySelectorAll("[data-view]").forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); showSale(store.sales.find((v) => v.id === b.dataset.view)); };
+    });
+    body.querySelectorAll("[data-open]").forEach((tr) => {
+      tr.onclick = (e) => {
+        if (e.target.closest("button,input,select,a")) return;
+        showSale(store.sales.find((v) => v.id === tr.dataset.open));
       };
     });
   }

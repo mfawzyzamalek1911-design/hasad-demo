@@ -128,6 +128,47 @@ export function arabicError(err) {
 
 // ---------- نوافذ ----------
 // فتح نافذة (مودال). بترجع كائن فيه close().
+
+// ---------- لغة الأزرار: أيقونة صغيرة + نص في كل زر ----------
+const BTN_ICONS = {
+  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+  printer: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 17h12v4H6z"/></svg>',
+  trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  refresh: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1015.5-6.3"/><path d="M21 3v6h-6"/></svg>',
+  download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v11"/><path d="M8 11l4 4 4-4"/><path d="M4 20h16"/></svg>',
+  pencil: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>',
+  eye: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+  send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L11 14"/><path d="M21 3l-7 18-3-7-7-3z"/></svg>',
+  cog: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>'
+};
+const BTN_RULES = [
+  [/حفظ|تأكيد|تمام|موافق|تنفيذ|اعتماد/, "check"],
+  [/إضافة|اضافة|جديد|جديدة|إنشاء|انشاء|استلام|مرتجع/, "plus"],
+  [/طباعة|اطبع/, "printer"],
+  [/حذف|إزالة|ازالة/, "trash"],
+  [/إلغاء|الغاء|إغلاق|اغلاق|رجوع|مسح/, "x"],
+  [/تحديث|جدد|تحديث الأرصدة/, "refresh"],
+  [/تصدير|تنزيل|CSV/, "download"],
+  [/تعديل/, "pencil"],
+  [/فتح|عرض|كارت|تفاصيل/, "eye"],
+  [/إرسال|ارسال/, "send"],
+  [/إعدادات|ضبط/, "cog"]
+];
+export function decorateButtons(root) {
+  const scope = root || document;
+  scope.querySelectorAll(".btn,.mini,.chip,.pur-btn,.pur-view").forEach((b) => {
+    if (b.dataset.iconDone) return;
+    if (b.querySelector("svg")) { b.dataset.iconDone = "1"; return; }
+    const label = (b.textContent || "").trim();
+    if (!label) return;
+    const hit = BTN_RULES.find(([re]) => re.test(label));
+    if (hit) b.insertAdjacentHTML("afterbegin", BTN_ICONS[hit[1]]);
+    b.dataset.iconDone = "1";
+  });
+}
+
 export function openModal({ title, body, footer = "", wide = false, size = "", onClose = null }) {
   const root = document.getElementById("modal-root");
   const back = document.createElement("div");
@@ -144,6 +185,7 @@ export function openModal({ title, body, footer = "", wide = false, size = "", o
       ${footer ? `<div class="modal-foot">${footer}</div>` : ""}
     </div>`;
   root.appendChild(back);
+  decorateButtons(back);
   const close = () => {
     back.remove();
     if (onClose) onClose();

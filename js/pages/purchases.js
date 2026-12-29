@@ -16,6 +16,7 @@ import {
 } from "../util.js";
 import { partnerForm } from "../forms.js";
 import { printDialog } from "../print.js";
+import { nav, dots, bindMenus, I } from "../listui.js";
 
 const PAY_LABEL = { credit: "آجل", cash: "نقدي", partial: "دفعة" };
 
@@ -50,76 +51,391 @@ export async function render(el, ctx) {
   }));
 
   // ============================ قائمة الفواتير ============================
+  const flt = { q: "", status: "all", type: "all", from: "", to: "" };
+  const sortState = { key: "date", dir: "desc" };
+  const selected = new Set();
+
+  const ICON = {
+    plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    list: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+    doc: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>',
+    clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+    wallet: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M16 12h3"/></svg>',
+    tax: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 5L5 19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>',
+    search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    cal: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>',
+    reset: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1015.5-6.3"/><path d="M21 3v6h-6"/></svg>',
+    print: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 17h12v4H6z"/></svg>',
+    eye: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>',
+    csv: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v11"/><path d="M8 11l4 4 4-4"/><path d="M4 20h16"/></svg>',
+    copy: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/></svg>'
+  };
+
+  function stats() {
+    const act = store.purchases.filter((p) => p.status !== "cancelled");
+    const cancelled = store.purchases.length - act.length;
+    const paid = act.filter((p) => p.netPiastres - p.paidPiastres <= 0).length;
+    const dueList = act.filter((p) => p.netPiastres - p.paidPiastres > 0);
+    return {
+      total: act.length,
+      cancelled,
+      paid,
+      due: dueList.length,
+      dueSum: dueList.reduce((a, p) => a + (p.netPiastres - p.paidPiastres), 0),
+      vat: act.reduce((a, p) => a + (p.vatPiastres || 0), 0)
+    };
+  }
+
+  function filtered() {
+    const q = flt.q.trim().toLowerCase();
+    let out = store.purchases.filter((p) => {
+      const rem = p.netPiastres - p.paidPiastres;
+      const isCan = p.status === "cancelled";
+      if (!showCancelled && isCan && flt.status !== "cancelled") return false;
+      if (flt.status === "cancelled" && !isCan) return false;
+      if (flt.status === "active" && isCan) return false;
+      if (flt.status === "paid" && (isCan || rem > 0)) return false;
+      if (flt.status === "due" && (isCan || rem <= 0)) return false;
+      if (flt.type !== "all" && (p.paymentType || "credit") !== flt.type) return false;
+      if (flt.from && String(p.date || "") < flt.from) return false;
+      if (flt.to && String(p.date || "") > flt.to) return false;
+      if (q) {
+        const hay = [p.invoiceNo, p.supplierName, p.warehouseName, p.createdByName, p.note].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const dir = sortState.dir === "asc" ? 1 : -1;
+    out = out.slice().sort((a, b) => {
+      let r = 0;
+      if (sortState.key === "supplier") r = String(a.supplierName || "").localeCompare(String(b.supplierName || ""), "ar");
+      else if (sortState.key === "net") r = (a.netPiastres || 0) - (b.netPiastres || 0);
+      else if (sortState.key === "due") r = (a.netPiastres - a.paidPiastres) - (b.netPiastres - b.paidPiastres);
+      else r = String(a.date || "").localeCompare(String(b.date || "")) || String(a.invoiceNo || "").localeCompare(String(b.invoiceNo || ""));
+      return r * dir;
+    });
+    return out;
+  }
+
+  function statusOf(p) {
+    if (p.status === "cancelled") return { cls: "bad", txt: "ملغي" };
+    const rem = p.netPiastres - p.paidPiastres;
+    if (rem <= 0) return { cls: "ok", txt: "مدفوعة" };
+    if (p.paidPiastres > 0) return { cls: "warn", txt: "سداد جزئي" };
+    return { cls: "mute", txt: "آجل" };
+  }
+
+  function kpi(cls, label, value, sub, icon) {
+    return `<div class="pur-kpi ${cls}">
+      <div class="kicon">${icon}</div>
+      <div class="klabel">${label}</div>
+      <div class="kval">${value}</div>
+      <div class="ksub">${sub}</div>
+    </div>`;
+  }
+
   function paintList() {
     view = "list";
-    const list = store.purchases.filter((p) => showCancelled || p.status !== "cancelled");
+    const st = stats();
     root.innerHTML = `
-      <div class="page-head">
-        <div>
+      <div class="pur-head">
+        <div class="pur-head-r">
           <div class="crumbs"><span>المشتريات</span><span>/</span><b>فواتير الاستلام</b></div>
-          <h1>المشتريات <span class="sub">${list.length} فاتورة مسجلة</span></h1>
+          <h1>فواتير المشتريات</h1>
+          <p class="pur-sub">كل فاتورة بتزيد المخزون ورصيد المورد، وبتتخصم من الخزنة لو فيه دفعة.</p>
         </div>
-        <div class="head-actions">
-          <button class="btn" id="chip-cancelled">${showCancelled ? "إخفاء الملغى" : "عرض الملغى"}</button>
-          <button class="btn primary" id="new-purchase">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-            استلام مشتريات
+        <div class="pur-head-l">
+          <button class="pur-btn pri" id="new-purchase">
+            ${ICON.plus} استلام مشتريات
+            ${st.due ? `<span class="pur-badge">${num(st.due)}</span>` : ""}
+          </button>
+          <button class="pur-btn out" id="chip-cancelled">
+            ${ICON.list} ${showCancelled ? "إخفاء الملغى" : "عرض الملغى"}
           </button>
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><div class="card-title">فواتير المشتريات <span class="count">${list.length}</span></div></div>
-        ${list.length ? `
+
+      <div class="pur-kpis">
+        ${kpi("a", "إجمالي الفواتير", num(st.total), `${num(st.total)} فاتورة · ${num(st.cancelled)} ملغاة`, ICON.doc)}
+        ${kpi("b", "عليها متبقي", num(st.due), "فاتورة محتاجة سداد", ICON.clock)}
+        ${kpi("c", "مدفوعة", num(st.paid), "فاتورة مسددة بالكامل", ICON.check)}
+        ${kpi("d", "إجمالي المتبقي", money(st.dueSum), "ج.م مستحقة للموردين", ICON.wallet)}
+        ${kpi("e", "ضريبة القيمة المضافة", money(st.vat), "ج.م مسجلة على الفواتير", ICON.tax)}
+      </div>
+
+      <div id="pur-nav">${nav([
+        { k: "all", label: "كل الفواتير", count: num(st.total) },
+        { k: "active", label: "النشطة" },
+        { k: "paid", label: "مدفوعة", count: num(st.paid) },
+        { k: "due", label: "عليها متبقي", count: num(st.due) },
+        { k: "cancelled", label: "ملغاة", count: num(st.cancelled) }
+      ], flt.status)}</div>
+
+      <div class="pur-filters">
+        <label class="pur-f q"><span>بحث</span>
+          <div class="pur-in">${ICON.search}<input id="f-q" placeholder="رقم الفاتورة، المورد، المخزن…" value="${esc(flt.q)}"></div>
+        </label>
+        <label class="pur-f"><span>الحالة</span>
+          <select class="pur-sel" id="f-status">
+            <option value="all">كل الحالات</option>
+            <option value="active">النشطة</option>
+            <option value="paid">مدفوعة</option>
+            <option value="due">عليها متبقي</option>
+            <option value="cancelled">ملغاة</option>
+          </select>
+        </label>
+        <label class="pur-f"><span>النوع</span>
+          <select class="pur-sel" id="f-type">
+            <option value="all">كل الأنواع</option>
+            <option value="cash">نقدي</option>
+            <option value="credit">آجل</option>
+            <option value="partial">دفعة</option>
+          </select>
+        </label>
+        <label class="pur-f"><span>من</span>
+          <div class="pur-in">${ICON.cal}<input type="date" id="f-from" value="${flt.from}"></div>
+        </label>
+        <label class="pur-f"><span>إلى</span>
+          <div class="pur-in">${ICON.cal}<input type="date" id="f-to" value="${flt.to}"></div>
+        </label>
+        <button class="pur-reset" id="f-reset" title="إعادة ضبط الفلاتر">${ICON.reset}</button>
+      </div>
+
+      <div class="pur-card">
+        <div class="pur-bar" id="pur-bar"></div>
         <div class="table-wrap">
-          <table>
+          <table class="pur-table">
             <thead><tr>
-              <th style="width:100px">الفاتورة</th>
-              <th style="width:110px">التاريخ</th>
-              <th>المورد</th>
-              <th>المخزن</th>
-              <th style="width:120px">الإجمالي</th>
+              <th class="pur-ck" style="width:38px"><input type="checkbox" id="ck-all" title="تحديد الكل"></th>
+              <th style="width:120px">الفاتورة</th>
+              <th class="sortable" data-sort="date" style="width:120px">التاريخ <span class="pur-arrow" data-arrow="date">▾</span></th>
+              <th class="sortable" data-sort="supplier">المورد <span class="pur-arrow" data-arrow="supplier">▾</span></th>
+              <th class="sortable" data-sort="net" style="width:150px">الإجمالي <span class="pur-arrow" data-arrow="net">▾</span></th>
               <th style="width:110px">المدفوع</th>
-              <th style="width:110px">المتبقي</th>
-              <th style="width:100px">الدفع</th>
-              <th style="width:120px">بواسطة</th>
-              <th style="width:80px"></th>
+              <th class="sortable" data-sort="due" style="width:110px">المتبقي <span class="pur-arrow" data-arrow="due">▾</span></th>
+              <th style="width:90px">الحالة</th>
+              <th style="width:110px">بواسطة</th>
+              <th style="width:110px"></th>
             </tr></thead>
-            <tbody>
-              ${list.map((p, i) => `<tr class="click ${i % 2 ? "alt" : ""}" data-open="${p.id}" style="${p.status === "cancelled" ? "opacity:.55" : ""}">
-                <td class="code">${esc(p.invoiceNo)}${p.status === "cancelled" ? ' <span class="pill bad">ملغي</span>' : ""}</td>
-                <td class="num" style="text-align:right">${fmtDate(p.date)}</td>
-                <td class="item-name">${esc(p.supplierName)}</td>
-                <td class="muted">${esc(p.warehouseName || "—")}</td>
-                <td class="total-cell">${money(p.netPiastres)}</td>
-                <td class="num">${money(p.paidPiastres)}</td>
-                <td class="num" style="font-weight:700;color:${p.netPiastres - p.paidPiastres > 0 ? "var(--red)" : "var(--ink)"}">${money(p.netPiastres - p.paidPiastres)}</td>
-                <td><span class="pill ${p.paymentType === "cash" ? "ok" : p.paymentType === "partial" ? "warn" : "mute"}">${PAY_LABEL[p.paymentType] || "آجل"}</span></td>
-                <td class="muted">${esc(p.createdByName || "—")}</td>
-                <td><button class="mini" data-print-row="${p.id}">طباعة</button></td>
-              </tr>`).join("")}
-            </tbody>
+            <tbody id="pur-body"></tbody>
           </table>
-        </div>` : emptyState("مفيش فواتير مشتريات لسه", "أول ما تستلم بضاعة من مورد، سجّل الفاتورة من الزر فوق.")}
+        </div>
+        <div class="pur-foot" id="pur-foot"></div>
       </div>`;
+
+    root.querySelectorAll("[data-nav]").forEach((b) => {
+      b.onclick = () => {
+        flt.status = b.dataset.nav;
+        if (b.dataset.nav === "cancelled") showCancelled = true;
+        const s2 = root.querySelector("#f-status");
+        if (s2) s2.value = flt.status;
+        paintRows();
+      };
+    });
+
+    const selStatus = root.querySelector("#f-status");
+    const selType = root.querySelector("#f-type");
+    if (selStatus) selStatus.value = flt.status;
+    if (selType) selType.value = flt.type;
 
     const btn = root.querySelector("#new-purchase");
     if (btn) btn.onclick = startNew;
     const chip = root.querySelector("#chip-cancelled");
     if (chip) chip.onclick = () => { showCancelled = !showCancelled; paintList(); };
-    root.querySelectorAll("[data-open]").forEach((tr) => {
-      tr.onclick = (e) => {
-        if (e.target.closest("[data-print-row]")) return;
-        showPurchase(store.purchases.find((p) => p.id === tr.dataset.open));
+
+    const q = root.querySelector("#f-q");
+    if (q) q.oninput = () => { flt.q = q.value; paintRows(); };
+    if (selStatus) selStatus.onchange = () => { flt.status = selStatus.value; paintRows(); };
+    if (selType) selType.onchange = () => { flt.type = selType.value; paintRows(); };
+    const fFrom = root.querySelector("#f-from");
+    const fTo = root.querySelector("#f-to");
+    if (fFrom) fFrom.onchange = () => { flt.from = fFrom.value; paintRows(); };
+    if (fTo) fTo.onchange = () => { flt.to = fTo.value; paintRows(); };
+    const reset = root.querySelector("#f-reset");
+    if (reset) reset.onclick = () => {
+      flt.q = ""; flt.status = "all"; flt.type = "all"; flt.from = ""; flt.to = "";
+      paintList();
+    };
+    root.querySelectorAll("th[data-sort]").forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.sort;
+        if (sortState.key === k) sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
+        else { sortState.key = k; sortState.dir = k === "date" ? "desc" : "asc"; }
+        paintRows();
       };
     });
-    root.querySelectorAll("[data-print-row]").forEach((b) => {
-      b.onclick = async () => {
+
+    paintRows();
+  }
+
+  function paintRows() {
+    const rows = filtered();
+    const body = root.querySelector("#pur-body");
+    if (!body) return;
+    const ids = new Set(rows.map((r) => r.id));
+    [...selected].forEach((id) => { if (!ids.has(id)) selected.delete(id); });
+
+    // أسهم الترتيب
+    root.querySelectorAll("th[data-sort]").forEach((th) => {
+      const a = th.querySelector(".pur-arrow");
+      if (!a) return;
+      const on = th.dataset.sort === sortState.key;
+      a.classList.toggle("on", on);
+      a.textContent = on ? (sortState.dir === "asc" ? "▲" : "▼") : "▾";
+    });
+
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="10" style="padding:0">${emptyState(
+        store.purchases.length ? "مفيش فواتير مطابقة للفلاتر" : "مفيش فواتير مشتريات لسه",
+        store.purchases.length ? "غيّر الفلاتر أو اضغط زر إعادة الضبط." : "أول ما تستلم بضاعة من مورد، سجّل الفاتورة من زر فوق."
+      )}</td></tr>`;
+    } else {
+      body.innerHTML = rows.map((p) => {
+        const rem = p.netPiastres - p.paidPiastres;
+        const stt = statusOf(p);
+        const isSel = selected.has(p.id);
+        const when = p.createdAt ? fmtDateTime(p.createdAt).split(" ").slice(1).join(" ") : "";
+        return `<tr class="pur-row ${isSel ? "on" : ""} ${p.status === "cancelled" ? "can" : ""}" data-open="${p.id}">
+          <td class="pur-ck"><input type="checkbox" data-ck="${p.id}" ${isSel ? "checked" : ""}></td>
+          <td class="pur-doc"><b>${esc(p.invoiceNo)}</b><small>${esc(p.createdByName || "—")}</small></td>
+          <td class="pur-doc"><b>${fmtDate(p.date)}</b><small>${when || "—"}</small></td>
+          <td class="pur-sup"><b>${esc(p.supplierName)}</b><small>${esc(p.warehouseName || "—")}</small></td>
+          <td class="pur-amt"><b>${money(p.netPiastres)}</b><small>منها ض.ق.م ${money(p.vatPiastres || 0)}</small></td>
+          <td class="pur-num paid">${money(p.paidPiastres)}</td>
+          <td class="pur-num ${rem > 0 ? "red" : ""}">${money(rem)}</td>
+          <td><span class="spill ${stt.cls}"><i></i>${esc(stt.txt)}</span></td>
+          <td class="pur-by">${esc(PAY_LABEL[p.paymentType] || "آجل")}</td>
+          <td><div class="pur-act">
+            <button class="pur-ibtn" data-print-row="${p.id}" title="طباعة">${ICON.print}</button>
+            <button class="pur-view" data-view="${p.id}">${ICON.eye} عرض</button>
+            ${dots(p.id, [
+              { act: "open", label: "عرض الفاتورة", icon: I.eye },
+              { act: "print", label: "طباعة", icon: I.print },
+              { act: "copy", label: "نسخ رقم الفاتورة", icon: I.copy },
+              ...(p.status === "cancelled" ? [] : [{ act: "cancel", label: "إلغاء الفاتورة", icon: I.trash, danger: true }])
+            ])}
+          </div></td>
+        </tr>`;
+      }).join("");
+    }
+
+    // شريط التحديد
+    const bar = root.querySelector("#pur-bar");
+    if (bar) {
+      if (selected.size) {
+        bar.classList.add("on");
+        bar.innerHTML = `<div class="pur-sel-info">${num(selected.size)} فاتورة محددة</div>
+          <div class="pur-sel-acts">
+            <button class="pur-btn pri sm" id="sel-csv">${ICON.csv} تصدير CSV</button>
+            <button class="pur-btn out sm" id="sel-copy">${ICON.copy} نسخ الأرقام</button>
+            <button class="pur-btn ghost sm" id="sel-clear">إلغاء التحديد</button>
+          </div>`;
+        bar.querySelector("#sel-csv").onclick = () => exportCsv(rows.filter((r) => selected.has(r.id)));
+        bar.querySelector("#sel-copy").onclick = async () => {
+          const txt = rows.filter((r) => selected.has(r.id)).map((r) => r.invoiceNo).join("\n");
+          try { await navigator.clipboard.writeText(txt); toast("اتنسخت أرقام " + selected.size + " فاتورة"); }
+          catch (e) { toast("المتصفح مش سامح بالنسخ", "err"); }
+        };
+        bar.querySelector("#sel-clear").onclick = () => { selected.clear(); paintRows(); };
+      } else {
+        bar.classList.remove("on");
+        bar.innerHTML = "";
+      }
+    }
+
+    // تذييل الجدول
+    const foot = root.querySelector("#pur-foot");
+    if (foot) {
+      const totalNet = rows.reduce((a, p) => a + (p.netPiastres || 0), 0);
+      const totalDue = rows.reduce((a, p) => a + Math.max(0, p.netPiastres - p.paidPiastres), 0);
+      foot.innerHTML = `<span>عرض ${num(rows.length)} من ${num(store.purchases.length)} فاتورة</span>
+        <span>إجمالي المعروض ${money(totalNet)} ج.م · المتبقي ${money(totalDue)} ج.م</span>`;
+    }
+
+    const ckAll = root.querySelector("#ck-all");
+    if (ckAll) {
+      ckAll.checked = rows.length > 0 && rows.every((r) => selected.has(r.id));
+      ckAll.onchange = () => {
+        if (ckAll.checked) rows.forEach((r) => selected.add(r.id));
+        else rows.forEach((r) => selected.delete(r.id));
+        paintRows();
+      };
+    }
+
+    root.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("on", b.dataset.nav === flt.status));
+    bindMenus(body, (act, id) => {
+      const pu = store.purchases.find((x) => x.id === id);
+      if (!pu) return;
+      if (act === "open") showPurchase(pu);
+      if (act === "print") {
+        getDocs(collection(db, COL.purchases, pu.id, "lines")).then((snap) => {
+          printDialog({ kind: "purchase", invoice: pu, lines: snap.docs.map((d) => d.data()) });
+        });
+      }
+      if (act === "copy") {
+        navigator.clipboard.writeText(pu.invoiceNo)
+          .then(() => toast("اتنسخ رقم الفاتورة " + pu.invoiceNo))
+          .catch(() => toast("المتصفح مش سامح بالنسخ", "err"));
+      }
+      if (act === "cancel") {
+        cancelReasonDialog("إلغاء فاتورة المشتريات " + pu.invoiceNo).then(async (reason) => {
+          if (!reason) return;
+          try {
+            await cancelPurchase({ purchaseId: pu.id, reason }, ctx.profile);
+            toast("اتلغت الفاتورة " + pu.invoiceNo, "ok");
+          } catch (err) { toastError(err); }
+        });
+      }
+    });
+
+    body.querySelectorAll("[data-ck]").forEach((cb) => {
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (cb.checked) selected.add(cb.dataset.ck); else selected.delete(cb.dataset.ck);
+        paintRows();
+      };
+    });
+    body.querySelectorAll("[data-print-row]").forEach((b) => {
+      b.onclick = async (e) => {
+        e.stopPropagation();
         const pu = store.purchases.find((x) => x.id === b.dataset.printRow);
         if (!pu) return;
         const snap = await getDocs(collection(db, COL.purchases, pu.id, "lines"));
         printDialog({ kind: "purchase", invoice: pu, lines: snap.docs.map((d) => d.data()) });
       };
     });
+    body.querySelectorAll("[data-view]").forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        showPurchase(store.purchases.find((p) => p.id === b.dataset.view));
+      };
+    });
+    body.querySelectorAll("[data-open]").forEach((tr) => {
+      tr.onclick = (e) => {
+        if (e.target.closest("button,input,select,a")) return;
+        showPurchase(store.purchases.find((p) => p.id === tr.dataset.open));
+      };
+    });
+  }
+
+  // تصدير الفواتير المحددة كملف CSV يفتح في إكسل
+  function exportCsv(list) {
+    if (!list.length) return;
+    const head = ["رقم الفاتورة", "التاريخ", "المورد", "المخزن", "الإجمالي", "المدفوع", "المتبقي", "الضريبة", "طريقة الدفع", "الحالة", "بواسطة"];
+    const rows = list.map((p) => [
+      p.invoiceNo, fmtDate(p.date), p.supplierName || "", p.warehouseName || "",
+      money(p.netPiastres), money(p.paidPiastres), money(p.netPiastres - p.paidPiastres),
+      money(p.vatPiastres || 0), PAY_LABEL[p.paymentType] || "آجل", statusOf(p).txt, p.createdByName || ""
+    ]);
+    const csv = [head, ...rows].map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "hasad-purchases-" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("اتصدّر " + list.length + " فاتورة في ملف CSV");
   }
 
   // ============================ فاتورة جديدة ============================

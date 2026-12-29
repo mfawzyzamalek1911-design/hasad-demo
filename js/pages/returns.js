@@ -13,6 +13,7 @@ import {
   confirmSummary, cancelReasonDialog, openModal
 } from "../util.js";
 import { printReturn } from "../print.js";
+import { head, btnPri, kpi, kpiWrap, tabs, dots, bindMenus, exportCsv, I } from "../listui.js";
 
 const STATUS_LABEL = { draft: "مسودة", pending: "في انتظار التأكيد", confirmed: "مؤكد", rejected: "مرفوض" };
 const STATUS_PILL = { draft: "mute", pending: "warn", confirmed: "ok", rejected: "bad" };
@@ -34,14 +35,12 @@ export async function render(el, ctx) {
   const unsubs = [];
 
   el.innerHTML = `
-    <div class="page-head">
-      <div>
-        <div class="crumbs"><span>البيع</span><span>/</span><b>المرتجعات</b></div>
-        <h1 id="ret-title">المرتجعات</h1>
-        <div class="ret-head-sub" id="ret-sub">بيع ومشتريات</div>
-      </div>
-      <div class="head-actions" id="ret-head-actions"></div>
-    </div>
+    ${head({
+      crumbs: ["البيع", "المرتجعات"],
+      title: "المرتجعات",
+      sub: "بيع ومشتريات — المؤكد بس هو اللي بيحرّك المخزون والخزنة.",
+      actions: '<div id="ret-head-actions"></div>'
+    })}
     <div id="ret-view"></div>`;
 
   const view = el.querySelector("#ret-view");
@@ -52,37 +51,41 @@ export async function render(el, ctx) {
     setTitle("المرتجعات", "بيع ومشتريات");
     store.view = "list";
     store.doc = null;
-    headActions.innerHTML = `<button class="btn primary" id="ret-new">+ إنشاء مرتجع</button>`;
+    headActions.innerHTML = btnPri("ret-new", "إنشاء مرتجع", I.plus);
     headActions.querySelector("#ret-new").onclick = () => paintNew();
 
     const counts = { all: store.returns.length, draft: 0, pending: 0, confirmed: 0, rejected: 0 };
     store.returns.forEach((r) => { counts[statusOf(r)] = (counts[statusOf(r)] || 0) + 1; });
 
+    const sumAll = store.returns.reduce((a, r) => a + Number(r.totalPiastres || 0), 0);
+    const sumConfirmed = store.returns.filter((r) => statusOf(r) === "confirmed").reduce((a, r) => a + Number(r.totalPiastres || 0), 0);
     view.innerHTML = `
-      <div class="ret-tabs">
-        ${TABS.map((t) => `<button class="ret-tab ${store.tab === t.k ? "on" : ""}" data-tab="${t.k}">
-          ${esc(t.label)} <span class="count">${num(counts[t.k] || 0)}</span></button>`).join("")}
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title">قائمة المرتجعات <span class="count" id="ret-shown">0</span></div>
-        </div>
-        <div class="ret-filters">
-          <div class="search">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-            <input id="ret-q" placeholder="ابحث برقم المرتجع أو الفاتورة أو الاسم…" value="${esc(store.q)}">
-          </div>
-          <label class="ret-date"><span>من</span><input class="input" type="date" id="ret-from" value="${esc(store.from)}"></label>
-          <label class="ret-date"><span>إلى</span><input class="input" type="date" id="ret-to" value="${esc(store.to)}"></label>
-          <select class="sel" id="ret-refund">
-            <option value="all">كل أنواع الاسترداد</option>
-            <option value="full" ${store.refund === "full" ? "selected" : ""}>كلي</option>
-            <option value="partial" ${store.refund === "partial" ? "selected" : ""}>جزئي</option>
-            <option value="none" ${store.refund === "none" ? "selected" : ""}>بدون استرداد</option>
-          </select>
+      ${kpiWrap([
+        kpi({ tone: "a", label: "إجمالي المرتجعات", value: num(store.returns.length), sub: `${num(counts.draft || 0)} مسودة · ${num(counts.pending || 0)} في الانتظار`, icon: I.doc }),
+        kpi({ tone: "c", label: "مؤكدة", value: num(counts.confirmed || 0), sub: "مرتجع حرّك المخزون", icon: I.check }),
+        kpi({ tone: "b", label: "في انتظار التأكيد", value: num(counts.pending || 0), sub: "مستنية موافقة", icon: I.clock }),
+        kpi({ tone: "d", label: "مرفوضة", value: num(counts.rejected || 0), sub: "اترفضت بسبب", icon: I.alert }),
+        kpi({ tone: "e", label: "قيمة المؤكد", value: money(sumConfirmed), sub: `ج.م من إجمالي ${money(sumAll)} ج.م`, icon: I.wallet })
+      ])}
+      <div class="pur-card">
+        ${tabs(TABS.map((t) => ({ k: t.k, label: t.label, count: num(counts[t.k] || 0) })), store.tab)}
+        <div class="pur-bar" id="ret-bar"></div>
+        <div class="pur-filters" style="margin:0;border:0;border-radius:0;border-bottom:1px solid var(--line)">
+          <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="ret-q" placeholder="رقم المرتجع أو الفاتورة أو الاسم…" value="${esc(store.q)}"></div></label>
+          <label class="pur-f"><span>نوع الاسترداد</span>
+            <select class="pur-sel" id="ret-refund">
+              <option value="all">كل الأنواع</option>
+              <option value="full" ${store.refund === "full" ? "selected" : ""}>كلي</option>
+              <option value="partial" ${store.refund === "partial" ? "selected" : ""}>جزئي</option>
+              <option value="none" ${store.refund === "none" ? "selected" : ""}>بدون استرداد</option>
+            </select>
+          </label>
+          <label class="pur-f"><span>من</span><div class="pur-in">${I.cal}<input type="date" id="ret-from" value="${esc(store.from)}"></div></label>
+          <label class="pur-f"><span>إلى</span><div class="pur-in">${I.cal}<input type="date" id="ret-to" value="${esc(store.to)}"></div></label>
+          <button class="pur-reset" id="ret-reset" title="إعادة ضبط الفلاتر">${I.reset}</button>
         </div>
         <div id="ret-table"></div>
+        <div class="pur-foot" id="ret-foot"></div>
       </div>`;
 
     view.querySelectorAll("[data-tab]").forEach((b) => {
@@ -92,6 +95,8 @@ export async function render(el, ctx) {
     view.querySelector("#ret-from").onchange = (e) => { store.from = e.target.value; paintRows(); };
     view.querySelector("#ret-to").onchange = (e) => { store.to = e.target.value; paintRows(); };
     view.querySelector("#ret-refund").onchange = (e) => { store.refund = e.target.value; paintRows(); };
+    const rreset = view.querySelector("#ret-reset");
+    if (rreset) rreset.onclick = () => { store.q = ""; store.refund = "all"; store.from = ""; store.to = ""; paintList(); };
     paintRows();
   }
 
@@ -109,10 +114,15 @@ export async function render(el, ctx) {
     });
   }
 
+  const selSet = new Set();
+
   function paintRows() {
     const rows = filtered();
     const box = view.querySelector("#ret-table");
-    view.querySelector("#ret-shown").textContent = rows.length;
+    const ids = new Set(rows.map((r) => r.id));
+    [...selSet].forEach((id) => { if (!ids.has(id)) selSet.delete(id); });
+    const shownEl = view.querySelector("#ret-shown");
+    if (shownEl) shownEl.textContent = rows.length;
     if (!rows.length) {
       box.innerHTML = emptyState(
         store.returns.length ? "مفيش مرتجعات بالفلتر ده" : "مفيش مرتجعات لسه",
@@ -120,38 +130,105 @@ export async function render(el, ctx) {
       );
       return;
     }
-    box.innerHTML = `<div class="table-wrap"><table class="itable ret-table">
+    box.innerHTML = `<div class="table-wrap"><table class="pur-table">
       <thead><tr>
-        <th style="width:130px">رقم المرتجع</th>
-        <th style="width:130px">الحالة</th>
+        <th class="pur-ck" style="width:38px"><input type="checkbox" id="ret-ckall" title="تحديد الكل"></th>
+        <th style="width:150px">رقم المرتجع</th>
+        <th style="width:140px">الحالة</th>
         <th style="width:110px">التاريخ</th>
-        <th style="width:120px">نوع الاسترداد</th>
-        <th style="width:120px">مبلغ الاسترداد</th>
-        <th style="width:170px">إجراءات</th>
+        <th style="width:130px">نوع الاسترداد</th>
+        <th style="width:140px">مبلغ الاسترداد</th>
+        <th style="width:140px"></th>
       </tr></thead>
       <tbody>${rows.map((r) => {
         const st = statusOf(r);
         const isSale = kindOf(r) === "sale";
-        return `<tr>
-          <td>
-            <div class="code">${esc(r.returnNo || "—")}</div>
-            <small class="code" style="opacity:.7">${isSale ? "بيع" : "مشتريات"} · ${esc(r.invoiceNo || "")}</small>
-          </td>
-          <td><span class="pill ${STATUS_PILL[st] || "mute"}">${esc(STATUS_LABEL[st] || st)}</span></td>
-          <td class="num">${fmtDate(r.date)}</td>
-          <td><span class="pill ${refundOf(r) === "full" ? "ok" : refundOf(r) === "partial" ? "info" : "mute"}">${esc(REFUND_LABEL[refundOf(r)])}</span></td>
-          <td class="num">${money(r.totalPiastres)} <small class="unit">ج.م</small></td>
-          <td>
-            <div class="ret-actions">
-              <button class="mini" data-open="${r.id}">فتح</button>
-              ${st === "draft" ? `<button class="mini" data-send="${r.id}">إرسال للتأكيد</button>` : ""}
-              ${st === "pending" ? `<button class="mini" data-confirm="${r.id}">تأكيد</button>
-                <button class="mini" data-reject="${r.id}">رفض</button>` : ""}
-              ${st === "confirmed" ? `<button class="mini" data-print="${r.id}">طباعة</button>` : ""}
-            </div>
-          </td>
+        const sel = selSet.has(r.id);
+        return `<tr class="pur-row ${sel ? "on" : ""}" data-rrow="${r.id}">
+          <td class="pur-ck"><input type="checkbox" data-rck="${r.id}" ${sel ? "checked" : ""}></td>
+          <td class="pur-doc"><b>${esc(r.returnNo || "—")}</b><small>${isSale ? "بيع" : "مشتريات"} · ${esc(r.invoiceNo || "")}</small></td>
+          <td><span class="spill ${STATUS_PILL[st] || "mute"}"><i></i>${esc(STATUS_LABEL[st] || st)}</span></td>
+          <td class="pur-num">${fmtDate(r.date)}</td>
+          <td><span class="spill ${refundOf(r) === "full" ? "ok" : refundOf(r) === "partial" ? "info" : "mute"}"><i></i>${esc(REFUND_LABEL[refundOf(r)])}</span></td>
+          <td class="pur-amt"><b>${money(r.totalPiastres)}</b><small>${esc(r.partnerName || "—")}</small></td>
+          <td><div class="pur-act">
+            <button class="pur-view" data-open="${r.id}">${I.eye} فتح</button>
+            ${dots(r.id, [
+              { act: "open", label: "فتح المرتجع", icon: I.eye },
+              ...(st === "draft" ? [{ act: "send", label: "إرسال للتأكيد", icon: I.check }] : []),
+              ...(st === "pending" ? [{ act: "confirm", label: "تأكيد", icon: I.check }, { act: "reject", label: "رفض", icon: I.trash, danger: true }] : []),
+              ...(st === "confirmed" ? [{ act: "print", label: "طباعة", icon: I.print }] : [])
+            ])}
+          </div></td>
         </tr>`;
       }).join("")}</tbody></table></div>`;
+
+    // شريط التحديد + التذييل
+    const bar = view.querySelector("#ret-bar");
+    if (bar) {
+      if (selSet.size) {
+        bar.classList.add("on");
+        bar.innerHTML = `<div class="pur-sel-info">${num(selSet.size)} مرتجع محدد</div>
+          <div class="pur-sel-acts">
+            <button class="pur-btn pri sm" id="ret-csv">${I.csv} تصدير CSV</button>
+            <button class="pur-btn out sm" id="ret-copy">${I.copy} نسخ الأرقام</button>
+            <button class="pur-btn ghost sm" id="ret-clear">إلغاء التحديد</button>
+          </div>`;
+        bar.querySelector("#ret-csv").onclick = () => exportCsv("hasad-returns",
+          ["رقم المرتجع", "الفاتورة", "النوع", "الحالة", "التاريخ", "نوع الاسترداد", "المبلغ", "الطرف"],
+          rows.filter((r) => selSet.has(r.id)).map((r) => [r.returnNo || "", r.invoiceNo || "",
+            kindOf(r) === "sale" ? "بيع" : "مشتريات", STATUS_LABEL[statusOf(r)] || "", fmtDate(r.date),
+            REFUND_LABEL[refundOf(r)], money(r.totalPiastres), r.partnerName || ""]));
+        bar.querySelector("#ret-copy").onclick = () => {
+          navigator.clipboard.writeText(rows.filter((r) => selSet.has(r.id)).map((r) => r.returnNo || "").join("\n"))
+            .then(() => toast("اتنسخت أرقام " + selSet.size + " مرتجع"))
+            .catch(() => toast("المتصفح مش سامح بالنسخ", "err"));
+        };
+        bar.querySelector("#ret-clear").onclick = () => { selSet.clear(); paintRows(); };
+      } else { bar.classList.remove("on"); bar.innerHTML = ""; }
+    }
+    const footBox = view.querySelector("#ret-foot");
+    if (footBox) {
+      const total = rows.reduce((a, r) => a + Number(r.totalPiastres || 0), 0);
+      footBox.innerHTML = `<span>عرض ${num(rows.length)} من ${num(store.returns.length)} مرتجع</span>
+        <span>إجمالي المعروض ${money(total)} ج.م</span>`;
+    }
+    const ckAll = box.querySelector("#ret-ckall");
+    if (ckAll) {
+      ckAll.checked = rows.length > 0 && rows.every((r) => selSet.has(r.id));
+      ckAll.onchange = () => {
+        if (ckAll.checked) rows.forEach((r) => selSet.add(r.id));
+        else rows.forEach((r) => selSet.delete(r.id));
+        paintRows();
+      };
+    }
+    box.querySelectorAll("[data-rck]").forEach((cb) => {
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (cb.checked) selSet.add(cb.dataset.rck); else selSet.delete(cb.dataset.rck);
+        paintRows();
+      };
+    });
+    box.querySelectorAll("[data-rrow]").forEach((tr) => {
+      tr.onclick = (e) => {
+        if (e.target.closest("button,input,select,a")) return;
+        paintDoc(store.returns.find((r) => r.id === tr.dataset.rrow));
+      };
+    });
+    bindMenus(box, (act, id) => {
+      const r = store.returns.find((x) => x.id === id);
+      if (!r) return;
+      if (act === "open") paintDoc(r);
+      if (act === "print") printReturn({ ret: r });
+      if (act === "confirm") doConfirm(r);
+      if (act === "reject") doReject(r);
+      if (act === "send") {
+        saveReturn({
+          kind: kindOf(r), invoiceId: r.invoiceId, items: (r.lines || []).map((l) => ({ lineId: l.lineId, weightGrams: l.weightGrams })),
+          reason: r.reason, reference: r.reference, status: "pending", user: ctx.profile, returnId: r.id
+        }).then(() => toast("المرتجع اتبعت للتأكيد", "ok")).catch((err) => toastError(err));
+      }
+    });
 
     box.querySelectorAll("[data-open]").forEach((b) => {
       b.onclick = () => paintDoc(store.returns.find((r) => r.id === b.dataset.open));

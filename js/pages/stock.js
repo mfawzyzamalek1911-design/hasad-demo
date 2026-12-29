@@ -12,45 +12,43 @@ import {
 } from "../db.js";
 import { loadWarehouses, loadPartners } from "../lookups.js";
 import { itemForm } from "../forms.js";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js";
 
 export async function render(el, ctx) {
   const store = { items: [], stock: {}, warehouses: [] };
   const unsubs = [];
 
   el.innerHTML = `
-    <div class="page-head">
-      <div>
-        <div class="crumbs"><span>المخزون</span><span>/</span><b>أرصدة الأصناف</b></div>
-        <h1>المخزون <span class="sub">الرصيد الفعلي لكل صنف في مخزنه</span></h1>
-      </div>
-      <div class="head-actions">
-        <button class="btn" id="refresh">تحديث الأرصدة</button>
-        <button class="btn" id="stocktake">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
-          جرد المخزون
-        </button>
-        <button class="btn primary" id="add-item">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          إضافة صنف
-        </button>
-      </div>
-    </div>
-    <div class="stats" id="stats"></div>
-    <div class="card">
-      <div class="filters">
-        <div class="search">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="q" placeholder="ابحث باسم الصنف أو الكود…">
-        </div>
-        <select class="sel" id="f-warehouse"><option value="">كل المخازن</option></select>
-        <select class="sel" id="f-status">
+    ${head({
+      crumbs: ["المخزون", "أرصدة الأصناف"],
+      title: "المخزون",
+      sub: "الرصيد الفعلي لكل صنف في مخزنه — بيتغيّر من المشتريات والبيع بس.",
+      actions: btnPri("add-item", "إضافة صنف", I.plus) + btnOut("stocktake", "جرد المخزون", I.check) + btnOut("refresh", "تحديث الأرصدة", I.reset)
+    })}
+    <div id="st-nav">${nav([
+      { k: "", label: "كل الأصناف" },
+      { k: "ok", label: "متاح" },
+      { k: "low", label: "تحت الحد الأدنى" },
+      { k: "zero", label: "خلص" }
+    ], "")}</div>
+    <div id="stats"></div>
+    <div class="pur-filters">
+      <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="q" placeholder="ابحث باسم الصنف أو الكود…"></div></label>
+      <label class="pur-f"><span>المخزن</span><select class="pur-sel" id="f-warehouse"><option value="">كل المخازن</option></select></label>
+      <label class="pur-f"><span>الحالة</span>
+        <select class="pur-sel" id="f-status">
           <option value="">كل الحالات</option>
           <option value="low">تحت الحد الأدنى</option>
           <option value="ok">متاح</option>
           <option value="zero">خلص</option>
         </select>
-      </div>
+      </label>
+      <button class="pur-reset" id="f-reset" title="إعادة ضبط الفلاتر">${I.reset}</button>
+    </div>
+    <div class="pur-card">
+      <div class="pur-bar" id="st-bar"></div>
       <div id="table-box"></div>
+      <div class="pur-foot" id="st-foot"></div>
     </div>`;
 
   el.classList.add("stock-page");
@@ -73,8 +71,26 @@ export async function render(el, ctx) {
   }));
 
   el.querySelector("#q").addEventListener("input", paint);
+  el.querySelector("#f-reset").onclick = () => {
+    el.querySelector("#q").value = "";
+    el.querySelector("#f-warehouse").value = "";
+    el.querySelector("#f-status").value = "";
+    el.querySelectorAll("#st-nav [data-nav]").forEach((b) => b.classList.toggle("on", b.dataset.nav === ""));
+    paint();
+  };
+  el.querySelectorAll("#st-nav [data-nav]").forEach((b) => {
+    b.onclick = () => {
+      el.querySelector("#f-status").value = b.dataset.nav;
+      el.querySelectorAll("#st-nav [data-nav]").forEach((x) => x.classList.toggle("on", x === b));
+      paint();
+    };
+  });
   el.querySelector("#f-warehouse").addEventListener("change", paint);
-  el.querySelector("#f-status").addEventListener("change", paint);
+  el.querySelector("#f-status").addEventListener("change", () => {
+    const v = el.querySelector("#f-status").value;
+    el.querySelectorAll("#st-nav [data-nav]").forEach((x) => x.classList.toggle("on", x.dataset.nav === v));
+    paint();
+  });
   el.querySelector("#refresh").onclick = () => paint();
   el.querySelector("#add-item").onclick = async () => {
     const [warehouses, suppliers] = await Promise.all([loadWarehouses(), loadPartners("suppliers")]);
@@ -104,23 +120,13 @@ export async function render(el, ctx) {
     const totalValue = all.reduce((s, r) => s + r.value, 0);
     const lowCount = all.filter((r) => r.low).length;
 
-    el.querySelector("#stats").innerHTML = `
-      <div class="card stat"><div class="si g">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg></div>
-        <div><div class="k">عدد الأصناف</div><div class="v">${num(all.length)}</div>
-        <div class="trend">على ${num(store.warehouses.length)} مخزن</div></div></div>
-      <div class="card stat"><div class="si b">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M5 8h14M5 16h14"/></svg></div>
-        <div><div class="k">إجمالي المخزون</div><div class="v">${kg(totalWeight)} <small>كجم</small></div>
-        <div class="trend">${num(Math.round(all.reduce((s, r) => s + r.sacks, 0)))} شكارة</div></div></div>
-      <div class="card stat"><div class="si p">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5h16v14z"/><path d="M8 12h8"/></svg></div>
-        <div><div class="k">قيمة المخزون</div><div class="v">${money(totalValue)} <small>ج.م</small></div>
-        <div class="trend">بسعر الكيلو المسجل</div></div></div>
-      <div class="card stat"><div class="si y">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.5 17.4A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div>
-        <div><div class="k">أصناف تحت الحد الأدنى</div><div class="v">${num(lowCount)}</div>
-        <div class="trend" style="color:var(--amber)">محتاجة إعادة طلب</div></div></div>`;
+    el.querySelector("#stats").innerHTML = kpiWrap([
+      kpi({ tone: "a", label: "عدد الأصناف", value: num(all.length), sub: `على ${num(store.warehouses.length)} مخزن`, icon: I.box }),
+      kpi({ tone: "e", label: "إجمالي المخزون", value: kg(totalWeight) + " كجم", sub: `${num(Math.round(all.reduce((s2, r) => s2 + r.sacks, 0)))} شكارة`, icon: I.scale }),
+      kpi({ tone: "c", label: "قيمة المخزون", value: money(totalValue), sub: "ج.م بمتوسط التكلفة", icon: I.wallet }),
+      kpi({ tone: "b", label: "أصناف تحت الحد الأدنى", value: num(lowCount), sub: "محتاجة إعادة طلب", icon: I.alert }),
+      kpi({ tone: "d", label: "أصناف خلصت", value: num(all.filter((r) => r.weightGrams <= 0).length), sub: "رصيدها صفر", icon: I.doc })
+    ]);
 
     // الفلترة
     if (q) rows = rows.filter((r) => (r.name + " " + r.code + " " + (r.supplierName || "")).toLowerCase().includes(q));
@@ -138,60 +144,136 @@ export async function render(el, ctx) {
       box.innerHTML = emptyState("مفيش نتايج مطابقة", "جرّب تغيّر البحث أو الفلتر.");
       return;
     }
-    // جدول الأصناف بسطور متبادلة (سطر أخضر فاتح وسطر أبيض) — طلب العميل
+    // جدول الأصناف — نفس لغة جداول الفواتير
+    const sortKey = el.__stSort || "name";
+    const sortDir = el.__stDir || "asc";
+    rows = rows.slice().sort((a, b) => {
+      let r = 0;
+      if (sortKey === "qty") r = a.sacks - b.sacks;
+      else if (sortKey === "value") r = a.value - b.value;
+      else r = String(a.name || "").localeCompare(String(b.name || ""), "ar");
+      return r * (sortDir === "asc" ? 1 : -1);
+    });
+    const arrow = (k) => `<span class="pur-arrow ${sortKey === k ? "on" : ""}">${sortKey === k ? (sortDir === "asc" ? "▲" : "▼") : "▾"}</span>`;
+    const selSet = el.__stSel || (el.__stSel = new Set());
+    const ids = new Set(rows.map((r) => r.id));
+    [...selSet].forEach((id) => { if (!ids.has(id)) selSet.delete(id); });
+
     box.innerHTML = `
-      <div class="table-wrap"><table class="itable">
+      <div class="table-wrap"><table class="pur-table">
         <thead><tr>
-          <th>الصنف</th>
+          <th class="pur-ck" style="width:38px"><input type="checkbox" id="st-ckall" title="تحديد الكل"></th>
+          <th class="sortable" data-stsort="name">الصنف ${arrow("name")}</th>
           <th style="width:120px">المخزن</th>
-          <th style="width:100px">المخزون</th>
-          <th style="width:104px">متوسط التكلفة <small>/ شيكارة</small></th>
-          <th style="width:90px">سعر البيع <small>/ كيلو</small></th>
-          <th style="width:98px">قيمة المخزون</th>
-          <th style="width:104px">الحالة</th>
-          <th style="width:248px">إجراءات</th>
+          <th class="sortable" data-stsort="qty" style="width:130px">المخزون ${arrow("qty")}</th>
+          <th style="width:150px">متوسط التكلفة</th>
+          <th style="width:130px">سعر البيع</th>
+          <th class="sortable" data-stsort="value" style="width:120px">قيمة المخزون ${arrow("value")}</th>
+          <th style="width:110px">الحالة</th>
+          <th style="width:150px"></th>
         </tr></thead>
         <tbody>
           ${rows.map((r) => {
             const avg = avgCostOf(r);
             const saleKilo = Number(r.saleKiloPricePiastres || 0);
-            const chip = r.weightGrams <= 0
-              ? '<span class="pill bad">خلص</span>'
-              : r.low
-                ? `<span class="pill warn">تحت الحد (${num(r.minSacks)})</span>`
-                : '<span class="pill ok">متاح</span>';
+            const tone = r.weightGrams <= 0 ? "bad" : r.low ? "warn" : "ok";
+            const label = r.weightGrams <= 0 ? "خلص" : r.low ? `تحت الحد (${num(r.minSacks)})` : "متاح";
             const du = itemDefaultUnit(r);
             const sackU = itemUnit(r, "sack");
             const qty = qtyInUnit(r.weightGrams, du);
             const second = du.key === "kg"
               ? qtyInUnit(r.weightGrams, sackU).toFixed(2) + " شيكارة"
               : kg(r.weightGrams) + " كجم";
-            return `<tr class="click ${r.low ? "lowrow" : ""}" data-row="${r.id}" title="اضغط تفتح كارت الصنف">
-              <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small><span class="m-pill">${chip}</span></td>
-              <td class="wh" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
-              <td class="num"><b class="sacks">${qty.toFixed(2)}</b> <small class="unit">${esc(du.name)}</small><small class="kgsub">${second}</small><small class="m-sale">بيع ${saleKilo ? money(saleKilo) : "—"} / كيلو</small></td>
-              <td class="num">${money(Math.round(avg * Number(r.sackWeightGrams || 0) / 1000))} <small class="unit">/ شيكارة</small><small class="kgsub">${money(avg)} / كيلو</small></td>
-              <td class="num">${saleKilo ? money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r)) + ' <small class="unit">/ ' + esc(du.name) + '</small>' : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
-              <td class="num">${money(r.value)} <small class="unit">ج.م</small></td>
-              <td>${chip}</td>
-              <td class="acts">
-                <button class="mini" data-price="${r.id}" title="تعديل السعر" aria-label="تعديل السعر">
-                  <span class="lg">تعديل السعر</span>
-                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 12.6 12 21.2l-9.2-9.2V4h8l9.8 8.6z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>
-                </button>
-                <button class="mini" data-edit="${r.id}" title="تعديل الصنف" aria-label="تعديل الصنف">
-                  <span class="lg">تعديل الصنف</span>
-                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18 10l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>
-                </button>
-                <button class="mini" data-open-card="${r.id}" title="كارت الصنف" aria-label="كارت الصنف">
-                  <span class="lg">كارت الصنف</span>
-                  <svg class="i" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><path d="M13.5 10.5h5M13.5 14h4"/></svg>
-                </button>
-              </td>
+            const isSel = selSet.has(r.id);
+            return `<tr class="pur-row ${isSel ? "on" : ""} ${r.low ? "lowrow" : ""}" data-row="${r.id}" title="اضغط تفتح كارت الصنف">
+              <td class="pur-ck"><input type="checkbox" data-stck="${r.id}" ${isSel ? "checked" : ""}></td>
+              <td class="pur-sup"><b>${esc(r.name)}</b><small>${esc(r.code)}</small></td>
+              <td class="pur-by" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
+              <td class="pur-amt"><b>${qty.toFixed(2)} ${esc(du.name)}</b><small>${second}</small></td>
+              <td class="pur-amt"><b>${money(Math.round(avg * Number(r.sackWeightGrams || 0) / 1000))}</b><small>${money(avg)} / كيلو</small></td>
+              <td class="pur-amt">${saleKilo ? `<b>${money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r))}</b><small>/ ${esc(du.name)}</small>` : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
+              <td class="pur-num">${money(r.value)}</td>
+              <td><span class="spill ${tone}"><i></i>${esc(label)}</span></td>
+              <td><div class="pur-act">
+                <button class="pur-ibtn" data-price="${r.id}" title="تعديل السعر">${I.pencil}</button>
+                <button class="pur-view" data-open-card="${r.id}">${I.eye} كارت</button>
+                ${dots(r.id, [
+                  { act: "card", label: "كارت الصنف", icon: I.eye },
+                  { act: "price", label: "تعديل السعر", icon: I.pencil },
+                  { act: "edit", label: "تعديل الصنف", icon: I.pencil }
+                ])}
+              </div></td>
             </tr>`;
           }).join("")}
         </tbody>
       </table></div>`;
+
+    // شريط التحديد + التذييل
+    const bar = el.querySelector("#st-bar");
+    if (bar) {
+      if (selSet.size) {
+        bar.classList.add("on");
+        bar.innerHTML = `<div class="pur-sel-info">${num(selSet.size)} صنف محدد</div>
+          <div class="pur-sel-acts">
+            <button class="pur-btn pri sm" id="st-csv">${I.csv} تصدير CSV</button>
+            <button class="pur-btn out sm" id="st-copy">${I.copy} نسخ الأكواد</button>
+            <button class="pur-btn ghost sm" id="st-clear">إلغاء التحديد</button>
+          </div>`;
+        bar.querySelector("#st-csv").onclick = () => exportCsv("hasad-stock",
+          ["الصنف", "الكود", "المخزن", "المخزون", "شكارة", "متوسط التكلفة/كيلو", "سعر البيع/كيلو", "قيمة المخزون"],
+          rows.filter((r) => selSet.has(r.id)).map((r) => [r.name, r.code, r.warehouseName || "",
+            qtyInUnit(r.weightGrams, itemDefaultUnit(r)).toFixed(2) + " " + itemDefaultUnit(r).name,
+            (r.sackWeightGrams ? (r.weightGrams / r.sackWeightGrams).toFixed(2) : "0"),
+            money(avgCostOf(r)), money(Number(r.saleKiloPricePiastres || 0)), money(r.value)]));
+        bar.querySelector("#st-copy").onclick = () => {
+          navigator.clipboard.writeText(rows.filter((r) => selSet.has(r.id)).map((r) => r.code).join("\n"))
+            .then(() => toast("اتنسخت أكواد " + selSet.size + " صنف"))
+            .catch(() => toast("المتصفح مش سامح بالنسخ", "err"));
+        };
+        bar.querySelector("#st-clear").onclick = () => { selSet.clear(); paint(); };
+      } else { bar.classList.remove("on"); bar.innerHTML = ""; }
+    }
+    const footBox = el.querySelector("#st-foot");
+    if (footBox) {
+      const v = rows.reduce((a, r) => a + r.value, 0);
+      footBox.innerHTML = `<span>عرض ${num(rows.length)} من ${num(store.items.length)} صنف</span>
+        <span>قيمة المعروض ${money(v)} ج.م</span>`;
+    }
+    const ckAll = box.querySelector("#st-ckall");
+    if (ckAll) {
+      ckAll.checked = rows.length > 0 && rows.every((r) => selSet.has(r.id));
+      ckAll.onchange = () => {
+        if (ckAll.checked) rows.forEach((r) => selSet.add(r.id));
+        else rows.forEach((r) => selSet.delete(r.id));
+        paint();
+      };
+    }
+    box.querySelectorAll("[data-stck]").forEach((cb) => {
+      cb.onclick = (e) => {
+        e.stopPropagation();
+        if (cb.checked) selSet.add(cb.dataset.stck); else selSet.delete(cb.dataset.stck);
+        paint();
+      };
+    });
+    box.querySelectorAll("[data-stsort]").forEach((th) => {
+      th.onclick = () => {
+        const k = th.dataset.stsort;
+        if (el.__stSort === k) el.__stDir = el.__stDir === "asc" ? "desc" : "asc";
+        else { el.__stSort = k; el.__stDir = k === "name" ? "asc" : "desc"; }
+        paint();
+      };
+    });
+    bindMenus(box, (act, id) => {
+      const it = store.items.find((i) => i.id === id);
+      if (!it) return;
+      if (act === "card") itemCard(id);
+      if (act === "price") priceDialog(it, () => paint());
+      if (act === "edit") {
+        Promise.all([loadWarehouses(), loadPartners("suppliers")]).then(([warehouses, suppliers]) => {
+          itemForm({ ctx, item: it, warehouses, suppliers, existingCodes: store.items.map((i) => i.code), onSaved: () => paint() });
+        });
+      }
+    });
 
     // الضغط على السطر نفسه يفتح كارت الصنف (غير الأزرار)
     box.querySelectorAll("[data-row]").forEach((tr) => {

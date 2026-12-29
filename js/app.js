@@ -7,7 +7,7 @@ import {
   setPersistence, browserLocalPersistence, doc, getDoc, setDoc, updateDoc, serverTimestamp,
   createUserWithEmailAndPassword
 } from "./db.js";
-import { toast, toastError, esc, initials } from "./util.js";
+import { toast, toastError, esc, initials, decorateButtons } from "./util.js";
 import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js";
 
 import * as home from "./pages/home.js";
@@ -379,6 +379,7 @@ export async function navigate(page, fromHash = false) {
   };
   try {
     const cleanup = await def.render(container, ctx);
+    decorateButtons(container);
     if (typeof cleanup === "function") state.cleanup = cleanup;
   } catch (err) {
     console.error(err);
