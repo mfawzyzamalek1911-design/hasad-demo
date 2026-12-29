@@ -188,21 +188,40 @@ export async function render(el, ctx) {
   function paintInvites() {
     el.querySelector("#i-count").textContent = store.invites.length;
     if (!store.invites.length) {
-      invitesBox.innerHTML = emptyState("مفيش دعوات مفتوحة", "أي حد تضيفه هنا هيظهر في القايمة دي لحد أول دخول.");
+      invitesBox.innerHTML = `<div class="empty-block">
+        <div class="eb-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 5 8-5"/></svg></div>
+        <b>مفيش دعوات مفتوحة</b>
+        <p>أي حد تضيفه هنا هيظهر في القايمة دي لحد أول دخول.</p>
+        ${canEdit ? `<button class="eb-link" id="eb-invite">إرسال دعوة</button>` : ""}
+      </div>`;
+      const eb = invitesBox.querySelector("#eb-invite");
+      if (eb) eb.onclick = () => { const b = el.querySelector("#add-user"); if (b) b.click(); };
       return;
     }
+    const invStatus = (v) => {
+      const st = String(v.status || "").toLowerCase();
+      if (st === "accepted" || v.acceptedAt) return { k: "ok", t: "مقبولة" };
+      if (st === "expired" || (v.expiresAt && v.expiresAt.toDate && v.expiresAt.toDate() < new Date())) return { k: "warn", t: "منتهية" };
+      if (st === "cancelled") return { k: "bad", t: "ملغية" };
+      return { k: "info", t: "في الانتظار" };
+    };
     invitesBox.innerHTML = `
-      <div class="table-wrap"><table class="itable">
-        <thead><tr><th>البريد</th><th>الاسم</th><th style="width:170px">الدور</th>
-          <th style="width:150px">تاريخ الإضافة</th><th style="width:110px"></th></tr></thead>
+      <div class="table-wrap"><table class="itable inv-table">
+        <thead><tr><th>البريد</th><th>الاسم</th><th style="width:150px">الدور</th>
+          <th style="width:120px">الحالة</th><th style="width:150px">تاريخ الدعوة</th><th style="width:110px"></th></tr></thead>
         <tbody>
-          ${store.invites.map((v, i) => `<tr class="${i % 2 ? "alt" : ""}">
-            <td class="code">${esc(v.email || v.id)}</td>
-            <td>${esc(v.name || "—")}</td>
+          ${store.invites.map((v) => {
+            const st = invStatus(v);
+            return `<tr>
+            <td class="inv-mail"><span class="inv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 5 8-5"/></svg></span>
+              <b>${esc(v.email || v.id)}</b></td>
+            <td class="muted">${esc(v.name || "—")}</td>
             <td><span class="pill mute">${esc(v.roleName || "—")}</span></td>
-            <td class="muted" style="font-size:11px">${v.invitedAt ? fmtDateTime(v.invitedAt) : "—"}</td>
-            <td>${canEdit ? `<button class="mini" data-cancel-invite="${v.id}">إلغاء</button>` : "—"}</td>
-          </tr>`).join("")}
+            <td><span class="spill ${st.k}"><i></i>${st.t}</span></td>
+            <td class="muted" style="font-size:11.5px">${v.invitedAt ? fmtDateTime(v.invitedAt) : "—"}</td>
+            <td>${canEdit ? `<button class="u-btn" data-cancel-invite="${v.id}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg> إلغاء</button>` : "—"}</td>
+          </tr>`; }).join("")}
         </tbody>
       </table></div>`;
     invitesBox.querySelectorAll("[data-cancel-invite]").forEach((b) => {
