@@ -25,11 +25,11 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
       <div class="fields">
         <div class="field"><label class="lbl">كود الصنف <i>*</i></label>
           <div style="display:flex;gap:6px">
-            <input class="input mono" id="if-code" value="${esc(item?.code || "")}" placeholder="WHT-171">
+            <input class="input mono" id="if-code" value="${esc(item?.code || "")}" placeholder="1001">
             <button class="btn" id="if-gen" type="button" title="اقتراح كود" style="padding:0 9px">توليد</button>
           </div></div>
         <div class="field" style="grid-column:span 2"><label class="lbl">اسم الصنف <i>*</i></label>
-          <input class="input" id="if-name" value="${esc(item?.name || "")}" placeholder="قمح — جيزة 171"></div>
+          <input class="input" id="if-name" value="${esc(item?.name || "")}" placeholder="اسم الصنف"></div>
         <div class="field"><label class="lbl">المورد <small>(اختياري)</small></label>
           <select class="input" id="if-supplier">
             <option value="">— بدون مورد —</option>
@@ -186,7 +186,7 @@ export function warehouseForm({ ctx, warehouse = null, onSaved }) {
     title: warehouse ? "تعديل مخزن" : "إضافة مخزن",
     body: `
       <div class="field"><label class="lbl">اسم المخزن <i>*</i></label>
-        <input class="input" id="w-name" value="${esc(warehouse?.name || "")}" placeholder="مخزن كفر الشيخ الرئيسي"></div>
+        <input class="input" id="w-name" value="${esc(warehouse?.name || "")}" placeholder="المخزن الرئيسي"></div>
       <div class="field"><label class="lbl">ملاحظات</label>
         <input class="input" id="w-note" value="${esc(warehouse?.note || "")}" placeholder="العنوان أو اسم المسؤول"></div>`,
     footer: `<button class="btn" data-close>إلغاء</button>

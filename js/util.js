@@ -51,7 +51,7 @@ export function fmtDate(iso) {
   if (!y || !m || !d) return iso;
   return `${d}/${m}/${y}`;
 }
-// وقت التسجيل (Timestamp من Firestore) → 23/12/2026 2:15 م
+// وقت التسجيل (Timestamp) → 23/12/2026 2:15 م
 export function fmtDateTime(ts) {
   if (!ts) return "—";
   const d = ts.toDate ? ts.toDate() : new Date(ts);
@@ -105,7 +105,7 @@ export function toastError(err) {
   toast(arabicError(err), "err");
 }
 
-// ترجمة أشهر أخطاء Firebase للعربي
+// ترجمة أشهر أخطاء التشغيل للعربي
 export function arabicError(err) {
   const code = (err && err.code) || "";
   const map = {
@@ -118,10 +118,10 @@ export function arabicError(err) {
     "auth/email-already-in-use": "البريد ده معمول له حساب قبل كده. سجّل دخول بيه بدل ما تعمل حساب جديد.",
     "auth/weak-password": "كلمة السر ضعيفة — 6 حروف على الأقل.",
     "auth/missing-password": "اكتب كلمة السر.",
-    "auth/operation-not-allowed": "تسجيل الدخول بالبريد مش مفعّل في Firebase. فعّل Email/Password من Authentication.",
+    "auth/operation-not-allowed": "تسجيل الدخول بالبريد مش مفعّل في النظام.",
     "permission-denied": "مش مسموح لك تعمل العملية دي. كلّم مدير النظام.",
     "unavailable": "الخدمة مش متاحة حاليًا، جرب تاني.",
-    "failed-precondition": "العملية محتاجة فهرس (Index) في Firestore — شوف رسالة الخطأ في الكونسول."
+    "failed-precondition": "العملية محتاجة بيانات إضافية — شوف رسالة الخطأ في الكونسول."
   };
   return map[code] || (err && err.message) || "حصل خطأ غير متوقع.";
 }

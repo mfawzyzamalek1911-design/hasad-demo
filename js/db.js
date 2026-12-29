@@ -1,5 +1,5 @@
 // ============================================================
-// طبقة البيانات — كل التعامل مع Firebase من هنا وبس.
+// طبقة البيانات — كل التعامل مع التخزين من هنا وبس.
 //
 // قواعد ثابتة في النظام كله:
 //  • كل مبلغ بالقرش (عدد صحيح) — مفيش كسور عشوائية.
@@ -133,7 +133,7 @@ export function costStateFields(item, newGrams, newValue, extra = {}) {
   return {
     stockValuePiastres: value,
     avgCostKiloPiastres: grams > 0 ? Math.round((value * 1000) / grams) : Number(item.avgCostKiloPiastres || 0),
-    // بنضمن وجود حقول سعر البيع في أي تحديث (قواعد Firestore بتشترطها)
+    // بنضمن وجود حقول سعر البيع في أي تحديث
     saleSackPricePiastres: Number(item.saleSackPricePiastres || 0),
     saleKiloPricePiastres: Number(item.saleKiloPricePiastres || 0),
     ...extra
@@ -716,7 +716,7 @@ export async function createSale({ header, lines, user }) {
     const paid = Math.min(Math.round(header.paidPiastres || 0), net);
 
     // ---------- توزيع الوزن على الشكارة من الأقدم للأحدث (FIFO) ----------
-    // بنحسب التوزيع في الذاكرة قبل أي كتابة، عشان معاملة Firestore تسمح بالقراءة قبل الكتابة بس
+    // بنحسب التوزيع في الذاكرة قبل أي كتابة، عشان المعاملة تسمح بالقراءة قبل الكتابة بس
     const remainingBySerial = {}; // code -> الجرامات المتبقية
     const allocations = lines.map((l) => {
       const used = [];
@@ -1689,4 +1689,324 @@ export async function cancelStocktake({ stocktakeId, reason }, user) {
     tx.update(stRef, cancelFields(user, reason));
     return { ok: true };
   });
+}
+
+// ============================================================
+// المرتجعات — مسودة / في انتظار التأكيد / مؤكد / مرفوض
+// المؤكد بس هو اللي بيحرّك المخزون والخزنة ورصيد الطرف التاني.
+// ============================================================
+
+const RETURN_STATUS = { draft: "مسودة", pending: "في انتظار التأكيد", confirmed: "مؤكد", rejected: "مرفوض" };
+
+function returnPrefix(kind) { return kind === "purchase" ? "PR-" : "R-"; }
+
+// بنقرا الفاتورة (بيع أو مشتريات) وسطورها
+async function readInvoiceWithLines(kind, invoiceId) {
+  const isSale = kind !== "purchase";
+  const invRef = doc(db, isSale ? COL.sales : COL.purchases, invoiceId);
+  const invSnap = await getDoc(invRef);
+  if (!invSnap.exists()) throw new Error("الفاتورة مش موجودة.");
+  const linesSnap = await getDocs(collection(db, isSale ? COL.sales : COL.purchases, invoiceId, "lines"));
+  return {
+    isSale,
+    invoice: { id: invoiceId, ...invSnap.data() },
+    lines: linesSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  };
+}
+
+function refundTypeOf(invoiceLines, builtLines, total) {
+  if (!total) return "none";
+  const per = {};
+  builtLines.forEach((l) => { per[l.lineId] = (per[l.lineId] || 0) + l.weightGrams; });
+  const full = invoiceLines.every((l) => {
+    const w = Number(l.weightGrams || 0);
+    const already = Number(l.returnedWeightGrams || 0);
+    const now = per[l.id] || 0;
+    return w > 0 && already + now >= w;
+  });
+  return full ? "full" : "partial";
+}
+
+function buildReturnLines(invoiceLines, items, isSale) {
+  const out = [];
+  let total = 0;
+  for (const req of items) {
+    const line = invoiceLines.find((l) => l.id === req.lineId);
+    if (!line) throw new Error("سطر الفاتورة مش موجود — افتح الفاتورة من جديد.");
+    const lineWeight = Number(line.weightGrams || 0);
+    const already = Number(line.returnedWeightGrams || 0);
+    const left = lineWeight - already;
+    const want = Math.round(Number(req.weightGrams) || 0);
+    if (want <= 0) continue;
+    if (left <= 0) throw new Error("سطر " + line.itemName + " اترجع بالكامل قبل كده.");
+    if (want > left) throw new Error("الكمية أكبر من المتبقي في " + line.itemName + ".");
+    const kiloPrice = Number(line.kiloPricePiastres || 0);
+    const amount = valueOfWeight(want, kiloPrice);
+    const costBack = Number(line.costPiastres || 0) && lineWeight
+      ? Math.round((Number(line.costPiastres) * want) / lineWeight)
+      : valueOfWeight(want, Number(line.costKiloPiastres || 0));
+    total += amount;
+    const sackW = Number(line.sackWeightGrams || 0)
+      || (Number(line.qtySacks || 0) ? Math.round(lineWeight / Number(line.qtySacks)) : 0);
+    out.push({
+      lineId: line.id,
+      itemId: line.itemId,
+      itemName: line.itemName,
+      itemCode: line.itemCode || "",
+      sackWeightGrams: sackW,
+      kiloPricePiastres: kiloPrice,
+      weightGrams: want,
+      amountPiastres: amount,
+      costPiastres: costBack
+    });
+  }
+  if (!out.length) throw new Error("حدد كمية في سطر واحد على الأقل.");
+  return { lines: out, total };
+}
+
+// حفظ مرتجع كمسودة أو إرساله للتأكيد
+export async function saveReturn({ kind, invoiceId, items, reason, reference, status = "draft", user, returnId = null }) {
+  if (!["draft", "pending"].includes(status)) throw new Error("حالة غير صحيحة.");
+  if (!reason || !reason.trim()) throw new Error("اكتب سبب المرتجع.");
+  const { isSale, invoice, lines } = await readInvoiceWithLines(kind, invoiceId);
+  if (invoice.status === "cancelled") throw new Error("الفاتورة ملغية — مينفعش يترجع عليها.");
+  const built = buildReturnLines(lines, items, isSale);
+
+  const payload = {
+    kind: isSale ? "sale" : "purchase",
+    status,
+    invoiceId,
+    invoiceNo: invoice.invoiceNo || "",
+    partnerId: isSale ? invoice.customerId || "" : invoice.supplierId || "",
+    partnerName: isSale ? invoice.customerName || "" : invoice.supplierName || "",
+    warehouseId: invoice.warehouseId || "",
+    date: new Date().toISOString().slice(0, 10),
+    reference: (reference || "").trim(),
+    reason: reason.trim(),
+    lines: built.lines,
+    totalPiastres: built.total,
+    refundType: refundTypeOf(lines, built.lines, built.total),
+    invoiceTotalPiastres: Number(invoice.netPiastres || 0),
+    updatedBy: user.uid,
+    updatedByName: user.name || "",
+    updatedAt: serverTimestamp()
+  };
+
+  if (returnId) {
+    const ref = doc(db, COL.returns, returnId);
+    const cur = await getDoc(ref);
+    if (!cur.exists()) throw new Error("المرتجع مش موجود.");
+    if (!["draft", "pending"].includes(cur.data().status)) throw new Error("المرتجع اتأكد خلاص — مينفعش يتعدل.");
+    await updateDoc(ref, payload);
+    return { id: returnId, status };
+  }
+  const ref = doc(collection(db, COL.returns));
+  // رقم المرتجع بيتحدد وقت الحفظ عشان يظهر في القائمة على طول
+  const counterRef = doc(db, COL.meta, "counters");
+  const counterSnap = await getDoc(counterRef);
+  const counters = counterSnap.exists() ? counterSnap.data() : {};
+  const key = isSale ? "returnSale" : "returnPurchase";
+  const seq = Number(counters[key] || 0) + 1;
+  await setDoc(counterRef, { [key]: seq }, { merge: true });
+  await setDoc(ref, {
+    ...payload,
+    returnNo: returnPrefix(isSale ? "sale" : "purchase") + String(seq).padStart(4, "0"),
+    createdBy: user.uid,
+    createdByName: user.name || "",
+    createdByEmail: user.email || "",
+    createdAt: serverTimestamp()
+  });
+  return { id: ref.id, status };
+}
+
+// تأكيد المرتجع — هنا بس بيتحرك المخزون والخزنة
+export async function confirmReturn({ returnId, user }) {
+  const retRef = doc(db, COL.returns, returnId);
+  const retSnap = await getDoc(retRef);
+  if (!retSnap.exists()) throw new Error("المرتجع مش موجود.");
+  const ret = retSnap.data();
+  if (ret.status === "confirmed") throw new Error("المرتجع متأكد خلاص.");
+  if (ret.status === "rejected") throw new Error("المرتجع مرفوض — مينفعش يتأكد.");
+
+  const isSale = ret.kind !== "purchase";
+  const invRef = doc(db, isSale ? COL.sales : COL.purchases, ret.invoiceId);
+  const linesSnap = await getDocs(collection(db, isSale ? COL.sales : COL.purchases, ret.invoiceId, "lines"));
+  const invLines = linesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  const built = buildReturnLines(invLines, ret.lines.map((l) => ({ lineId: l.lineId, weightGrams: l.weightGrams })), isSale);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return runTransaction(db, async (tx) => {
+    // ---------- قراءات ----------
+    const invSnap = await tx.get(invRef);
+    if (!invSnap.exists()) throw new Error("الفاتورة مش موجودة.");
+    const invoice = invSnap.data();
+    const lineSnaps = {};
+    for (const l of invLines) lineSnaps[l.id] = await tx.get(doc(db, isSale ? COL.sales : COL.purchases, ret.invoiceId, "lines", l.id));
+
+    const partnerRef = ret.partnerId ? doc(db, isSale ? COL.customers : COL.suppliers, ret.partnerId) : null;
+    const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
+    const cashRef = doc(db, COL.meta, "cashBox");
+    const cashSnap = await tx.get(cashRef);
+    const counterRef = doc(db, COL.meta, "counters");
+    const counterSnap = await tx.get(counterRef);
+
+    const perItem = {};
+    for (const rl of built.lines) {
+      const agg = perItem[rl.itemId] || (perItem[rl.itemId] = { weightGrams: 0, costPiastres: 0 });
+      agg.weightGrams += rl.weightGrams;
+      agg.costPiastres += rl.costPiastres;
+    }
+    const itemIds = Object.keys(perItem);
+    const itemSnapById = {};
+    const stockSnapById = {};
+    for (const id of itemIds) {
+      itemSnapById[id] = await tx.get(doc(db, COL.items, id));
+      stockSnapById[id] = await tx.get(doc(db, COL.stock, id));
+    }
+
+    // ---------- تحقق ----------
+    const total = built.total;
+    const balBefore = partnerSnap && partnerSnap.exists() ? Number(partnerSnap.data().balancePiastres || 0) : 0;
+    const balanceOffset = Math.min(Math.max(balBefore, 0), total);
+    const cashMove = total - balanceOffset;
+    const cashBalance = Number((cashSnap.exists() && cashSnap.data().balancePiastres) || 0);
+
+    if (isSale && cashMove > 0 && cashMove > cashBalance) {
+      throw new Error("الخزنة مفيهاش كفاية لرد " + (cashMove / 100).toFixed(2) + " ج.م.");
+    }
+    for (const id of itemIds) {
+      if (!isSale) {
+        const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+        if (perItem[id].weightGrams > avail) {
+          const nm = (itemSnapById[id].exists() && itemSnapById[id].data().name) || "الصنف";
+          throw new Error("المخزون مش كفاية لـ " + nm + ". المتاح " + (avail / 1000).toFixed(2) + " كجم.");
+        }
+      }
+    }
+
+    // ---------- كتابة ----------
+    const counters = counterSnap.exists() ? counterSnap.data() : {};
+    let returnNo = ret.returnNo || "";
+    if (!returnNo) {
+      const seq = Number((isSale ? counters.returnSale : counters.returnPurchase) || 0) + 1;
+      returnNo = returnPrefix(isSale ? "sale" : "purchase") + String(seq).padStart(4, "0");
+      tx.set(counterRef, { [isSale ? "returnSale" : "returnPurchase"]: seq }, { merge: true });
+    }
+
+    tx.update(retRef, {
+      status: "confirmed",
+      returnNo,
+      lines: built.lines,
+      totalPiastres: total,
+      refundType: refundTypeOf(invLines, built.lines, total),
+      balanceOffsetPiastres: balanceOffset,
+      cashRefundPiastres: cashMove,
+      date: ret.date || today,
+      confirmedBy: user.uid,
+      confirmedByName: user.name || "",
+      confirmedAt: serverTimestamp()
+    });
+
+    // سطور الفاتورة: منع التكرار
+    for (const rl of built.lines) {
+      const line = lineSnaps[rl.lineId].data();
+      tx.update(doc(db, isSale ? COL.sales : COL.purchases, ret.invoiceId, "lines", rl.lineId), {
+        returnedWeightGrams: Number(line.returnedWeightGrams || 0) + rl.weightGrams,
+        returnedPiastres: Number(line.returnedPiastres || 0) + rl.amountPiastres,
+        lastReturnedAt: today,
+        lastReturnedBy: user.name || user.email || ""
+      });
+    }
+    tx.update(invRef, {
+      returnedPiastres: Number(invoice.returnedPiastres || 0) + total,
+      lastReturnedAt: today
+    });
+
+    // المخزون: بيع = دخول، مشتريات = خروج
+    for (const id of itemIds) {
+      const avail = stockSnapById[id].exists() ? Number(stockSnapById[id].data().weightGrams || 0) : 0;
+      const itemData = itemSnapById[id].exists() ? itemSnapById[id].data() : {};
+      const newGrams = isSale ? avail + perItem[id].weightGrams : avail - perItem[id].weightGrams;
+      const valueBefore = stockValueOf(itemData, avail);
+      const newValue = isSale ? valueBefore + perItem[id].costPiastres : valueBefore - perItem[id].costPiastres;
+      tx.set(doc(db, COL.stock, id), {
+        itemId: id,
+        warehouseId: (stockSnapById[id].exists() && stockSnapById[id].data().warehouseId) || "",
+        weightGrams: newGrams,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      tx.set(doc(db, COL.items, id), costStateFields(itemData, newGrams, Math.max(0, newValue)), { merge: true });
+    }
+
+    // حركة في كارت الصنف
+    for (const rl of built.lines) {
+      tx.set(doc(collection(db, COL.itemMoves)), {
+        itemId: rl.itemId,
+        itemName: rl.itemName,
+        itemCode: rl.itemCode,
+        date: today,
+        type: isSale ? "in" : "out",
+        weightGrams: rl.weightGrams,
+        kiloPricePiastres: isSale ? 0 : rl.kiloPricePiastres,
+        valuePiastres: rl.amountPiastres,
+        refId: returnId,
+        refNo: returnNo,
+        note: (isSale ? "مرتجع بيع — فاتورة " : "مرتجع مشتريات — فاتورة ") + (ret.invoiceNo || ""),
+        createdBy: user.uid,
+        createdByName: user.name || "",
+        createdByEmail: user.email || "",
+        createdAt: serverTimestamp()
+      });
+    }
+
+    // رصيد الطرف
+    if (partnerRef && partnerSnap && partnerSnap.exists() && balanceOffset > 0) {
+      tx.update(partnerRef, { balancePiastres: balBefore - balanceOffset });
+    }
+
+    // الخزنة: بيع = رد كاش للعميل، مشتريات = تحصيل من المورد
+    if (cashMove > 0) {
+      tx.set(cashRef, { balancePiastres: isSale ? cashBalance - cashMove : cashBalance + cashMove }, { merge: true });
+      tx.set(doc(collection(db, COL.cash)), {
+        date: today,
+        direction: isSale ? "out" : "in",
+        amountPiastres: cashMove,
+        kind: "return",
+        refId: returnId,
+        refNo: returnNo,
+        note: (isSale ? "مرتجع بيع — " : "مرتجع مشتريات — ") + (ret.partnerName || "") + " — فاتورة " + (ret.invoiceNo || ""),
+        createdBy: user.uid,
+        createdByName: user.name || "",
+        createdByEmail: user.email || "",
+        createdAt: serverTimestamp()
+      });
+    }
+
+    return { returnNo, totalPiastres: total, balanceOffset, cashMove };
+  });
+}
+
+export async function rejectReturn({ returnId, reason, user }) {
+  const ref = doc(db, COL.returns, returnId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error("المرتجع مش موجود.");
+  if (snap.data().status === "confirmed") throw new Error("المرتجع متأكد — مينفعش يترفض.");
+  await updateDoc(ref, {
+    status: "rejected",
+    rejectedBy: user.uid,
+    rejectedByName: user.name || "",
+    rejectedAt: serverTimestamp(),
+    rejectReason: (reason || "").trim()
+  });
+  return { ok: true };
+}
+
+export async function deleteReturn({ returnId }) {
+  const ref = doc(db, COL.returns, returnId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error("المرتجع مش موجود.");
+  if (snap.data().status === "confirmed") throw new Error("المرتجع متأكد — مينفعش يتمسح.");
+  await deleteDoc(ref);
+  return { ok: true };
 }

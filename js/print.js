@@ -141,3 +141,77 @@ export function printDialog({ kind, invoice, lines }) {
   m.body.querySelector("#pr-a4").onclick = () => { m.close(); printInvoice({ kind, invoice, lines, format: "a4" }); };
   m.body.querySelector("#pr-thermal").onclick = () => { m.close(); printInvoice({ kind, invoice, lines, format: "thermal" }); };
 }
+
+// ---------- طباعة مستند المرتجع ----------
+export async function printReturn({ ret, format = "a4" }) {
+  const shop = await getShop();
+  const isSale = ret.kind !== "purchase";
+  const shopName = (shop && shop.name) || "حصاد";
+  const shopPhone = (shop && shop.phone) || "";
+  const shopAddr = (shop && shop.address) || "";
+  const lines = ret.lines || [];
+  const totalW = lines.reduce((a, l) => a + Number(l.weightGrams || 0), 0);
+
+  let root = document.getElementById("print-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "print-root";
+    document.body.appendChild(root);
+  }
+  root.innerHTML = `<div class="pdoc ${format === "thermal" ? "thermal" : "a4"}">
+    <div class="p-head">
+      <div>
+        <div class="shop">${esc(shopName)}</div>
+        <div class="meta">${shopPhone ? "ت: " + esc(shopPhone) : ""}${shopAddr ? " — " + esc(shopAddr) : ""}</div>
+      </div>
+      <div class="kind">${isSale ? "مرتجع بيع" : "مرتجع مشتريات"}</div>
+    </div>
+    <dl class="p-info">
+      <div><dt>رقم المرتجع</dt><dd>${esc(ret.returnNo || "—")}</dd></div>
+      <div><dt>التاريخ</dt><dd>${esc(fmtDate(ret.date))}</dd></div>
+      <div><dt>${isSale ? "العميل" : "المورد"}</dt><dd>${esc(ret.partnerName || "—")}</dd></div>
+      <div><dt>الفاتورة</dt><dd>${esc(ret.invoiceNo || "—")}</dd></div>
+      ${ret.reference ? `<div><dt>رقم مرجعي</dt><dd>${esc(ret.reference)}</dd></div>` : ""}
+    </dl>
+    <table>
+      <thead><tr>
+        <th>الصنف</th><th style="width:80px">الكمية</th><th style="width:70px">كجم</th>
+        <th style="width:70px">سعر الكيلو</th><th style="width:80px">القيمة</th>
+      </tr></thead>
+      <tbody>${lines.map((l) => {
+        const w = Number(l.weightGrams || 0);
+        const sackW = Number(l.sackWeightGrams || 0);
+        return `<tr>
+          <td>${esc(l.itemName || "")}<div style="font-size:9.5px;color:#6b7c73">${esc(l.itemCode || "")}</div></td>
+          <td class="num">${sackW ? (w / sackW).toFixed(2) + " شيكارة" : "—"}</td>
+          <td class="num">${kg(w)}</td>
+          <td class="num">${money(l.kiloPricePiastres)}</td>
+          <td class="num">${money(l.amountPiastres)}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>
+    <div class="p-tot">
+      <div class="row"><span>إجمالي الكمية</span><b>${kg(totalW)} كجم</b></div>
+      <div class="row"><span>${isSale ? "خصم من رصيد العميل" : "خصم من رصيد المورد"}</span><b>${money(ret.balanceOffsetPiastres || 0)}</b></div>
+      <div class="row"><span>${isSale ? "رد كاش للعميل" : "تحصيل من المورد"}</span><b>${money(ret.cashRefundPiastres || 0)}</b></div>
+      <div class="net"><span>قيمة المرتجع</span><span>${money(ret.totalPiastres || 0)} ج.م</span></div>
+    </div>
+    ${ret.reason ? `<div class="p-foot"><span>السبب: ${esc(ret.reason)}</span><span>${esc(ret.confirmedByName || ret.createdByName || "")}</span></div>` : ""}
+  </div>`;
+
+  document.body.setAttribute("data-print", format);
+  const style = document.createElement("style");
+  style.id = "print-page";
+  style.textContent = format === "thermal" ? "@page{size:80mm auto;margin:4mm}" : "@page{size:A4;margin:12mm}";
+  document.head.appendChild(style);
+  const cleanup = () => {
+    document.body.removeAttribute("data-print");
+    root.innerHTML = "";
+    const s = document.getElementById("print-page");
+    if (s) s.remove();
+    window.removeEventListener("afterprint", cleanup);
+  };
+  window.addEventListener("afterprint", cleanup);
+  window.print();
+  setTimeout(cleanup, 60000);
+}

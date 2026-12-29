@@ -1,11 +1,10 @@
 // ============================================================
 // الإعدادات — المستخدم الحالي وقائمة المستخدمين (للمدير بس)
-// وطريقة إضافة مستخدم جديد من Firebase Console.
+// وطريقة إضافة مستخدم جديد من شاشة المستخدمين.
 // ============================================================
 
 import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js";
 import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js";
-import { mode } from "../config.js";
 import { warehouseForm } from "../forms.js";
 
 export async function render(el, ctx) {
@@ -43,7 +42,7 @@ export async function render(el, ctx) {
           <div class="field"><label class="lbl">التليفون</label>
             <input class="input mono" id="shop-phone" placeholder="01000000000"></div>
           <div class="field" style="grid-column:span 2"><label class="lbl">العنوان</label>
-            <input class="input" id="shop-address" placeholder="كفر الشيخ — شارع الجيش"></div>
+            <input class="input" id="shop-address" placeholder="العنوان بالتفصيل"></div>
           <div class="field"><label class="lbl">ضريبة القيمة المضافة (%)</label>
             <input class="input mono" id="vat-rate" inputmode="decimal" value="14" placeholder="14">
             <span class="hint">النسبة اللي بتتحسب على الأصناف اللي عليها ضريبة. الأساس 14% وتقدر تعدّلها.</span></div>
@@ -51,7 +50,6 @@ export async function render(el, ctx) {
         <div style="margin-top:10px"><button class="btn primary" id="shop-save">حفظ بيانات المحل</button></div>
       </div>
     </div>
-    ${mode === "trial" ? `
     <div class="card">
       <div class="card-head"><div class="card-title">بيانات الجهاز</div></div>
       <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
@@ -59,7 +57,7 @@ export async function render(el, ctx) {
         وتقدر تصفّرها وتبدأ من الأول في أي وقت.
         <div style="margin-top:10px"><button class="btn danger" id="reset-trial">تصفير البيانات</button></div>
       </div>
-    </div>` : ""}
+    </div>
     ${admin ? `
     <div class="card">
       <div class="card-head"><div class="card-title">نسخة من البيانات (تصدير)</div></div>
@@ -69,15 +67,15 @@ export async function render(el, ctx) {
         <div style="margin-top:10px"><button class="btn primary" id="export-btn">تصدير كل البيانات</button>
         <span id="export-status" style="font-size:11.5px;color:var(--ink-3);margin-right:8px"></span></div>
       </div>
-    </div>` : ""}
+    </div>
     <div class="card">
       <div class="card-head"><div class="card-title">المستخدمين والصلاحيات</div></div>
       <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
         إضافة الموظفين وتغيير صلاحياتهم أو إيقاف حساب حد بقت من صفحة <b>المستخدمين</b>:
-        تضيفه ببريده مرة واحدة، وتختار صلاحيته (مدير / كاشير / أمين مخزن)، ويدخل بحساب Google بتاعه.
+        تضيفه ببريده مرة واحدة، وتختار صلاحيته (مدير / كاشير / أمين مخزن).
         <div style="margin-top:10px"><button class="btn primary" id="go-users">فتح صفحة المستخدمين</button></div>
       </div>
-    </div>`;
+    </div>` : ""}`;
 
   const goUsers = el.querySelector("#go-users");
   if (goUsers) goUsers.onclick = () => ctx.navigate("users");

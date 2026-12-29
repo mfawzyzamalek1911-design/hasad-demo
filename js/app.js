@@ -2,7 +2,6 @@
 // نقطة البداية: تسجيل الدخول، القائمة الجانبية، والتنقل بين الصفحات.
 // ============================================================
 
-import { mode } from "./config.js";
 import {
   db, COL, auth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, doc, getDoc, setDoc, updateDoc, serverTimestamp,
@@ -173,8 +172,8 @@ applyThemeIcon();
 // مراقبة حالة الدخول
 // ============================================================
 onAuthStateChanged(auth, async (user) => {
-  // ---------- وضع الجهاز (mode = "trial"): من غير تسجيل دخول ----------
-  if (mode === "trial" && user) {
+  // ---------- تشغيل مباشر: من غير تسجيل دخول ----------
+  if (user) {
     state.profile = { uid: user.uid, name: "المدير", email: "", role: "admin", active: true };
     $("#login-screen").classList.add("hidden");
     $("#app-screen").classList.remove("hidden");
@@ -406,3 +405,49 @@ window.addEventListener("unhandledrejection", (e) => {
   console.error(e.reason);
   toast((e.reason && e.reason.message) || "حصل خطأ غير متوقع", "err");
 });
+
+
+/* ---------- صيغة التاريخ يوم/شهر/سنة في كل الشاشات ---------- */
+const CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
+const toArDate = (iso) => {
+  const p = String(iso || "").split("-");
+  return p.length === 3 && p[0].length === 4 ? `${p[2]}/${p[1]}/${p[0]}` : "";
+};
+const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+function decorateDate(inp) {
+  if (inp.dataset.arDate) return;
+  inp.dataset.arDate = "1";
+  const wrap = document.createElement("span");
+  wrap.className = "ar-date";
+  inp.parentNode.insertBefore(wrap, inp);
+  wrap.appendChild(inp);
+  const txt = document.createElement("span");
+  txt.className = "ar-date-txt";
+  const ico = document.createElement("span");
+  ico.className = "ar-date-ico";
+  ico.innerHTML = CAL_SVG;
+  wrap.appendChild(txt);
+  wrap.appendChild(ico);
+  const sync = () => {
+    const v = nativeValue.get.call(inp);
+    txt.textContent = v ? toArDate(v) : "يوم/شهر/سنة";
+    txt.classList.toggle("ph", !v);
+  };
+  ["input", "change", "blur", "focus", "click"].forEach((e) => inp.addEventListener(e, sync));
+  Object.defineProperty(inp, "value", {
+    configurable: true,
+    get() { return nativeValue.get.call(this); },
+    set(v) { nativeValue.set.call(this, v); sync(); },
+  });
+  sync();
+}
+function decorateDates() {
+  document.querySelectorAll('input[type="date"]:not([data-ar-date])').forEach(decorateDate);
+}
+let dateQ = false;
+new MutationObserver(() => {
+  if (dateQ) return;
+  dateQ = true;
+  requestAnimationFrame(() => { dateQ = false; decorateDates(); });
+}).observe(document.body, { childList: true, subtree: true });
+decorateDates();

@@ -53,6 +53,8 @@ export async function render(el, ctx) {
       <div id="table-box"></div>
     </div>`;
 
+  el.classList.add("stock-page");
+
   unsubs.push(onSnapshot(collection(db, COL.items), (snap) => {
     store.items = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
     paint();
@@ -613,5 +615,5 @@ export async function render(el, ctx) {
   }
 
   paint();
-  return () => unsubs.forEach((u) => u());
+  return () => { el.classList.remove("stock-page"); unsubs.forEach((u) => u()); };
 }
