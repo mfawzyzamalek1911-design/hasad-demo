@@ -1,29 +1,38 @@
 // ============================================================
-// المستخدمين والصلاحيات — المدير بيضيف الموظف ببريده وبيحدد صلاحيته.
-// الموظف بيدخل بحساب Google بتاعه، وبيشوف اللي صلاحيته بتسمح بيه بس.
-// الصلاحية بتتغيّر أو تتوقف في أي وقت من هنا.
+// المستخدمين والصلاحيات — المدير بيضيف الموظف ببريده ويختار له دور
+// من الأدوار اللي عملها. الموظف بيدخل بحساب Google بتاعه،
+// وصلاحياته بتتنسخ على مستنده من الدور وقت التعيين.
 // ============================================================
 
 import {
-  db, COL, collection, doc, onSnapshot, query, orderBy, setDoc, updateDoc,
-  deleteDoc, serverTimestamp, isAdmin, ROLES, roleLabel
+  db, COL, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc,
+  serverTimestamp, can, PERM_SECTIONS, PERM_ACTIONS, permsOf, roleTemplates
 } from "../db.js";
 import {
-  esc, toast, toastError, emptyState, confirmBox, openModal, fmtDateTime
+  esc, toast, toastError, emptyState, confirmBox, openModal, fmtDateTime, num
 } from "../util.js";
 
+const ADMIN_PERMS = ["users.view", "users.edit"];
+
 export async function render(el, ctx) {
-  const admin = isAdmin(ctx.profile);
+  if (!can(ctx.profile, "users", "view")) {
+    el.innerHTML = `<div class="card"><div class="empty"><b>الصفحة دي مش من صلاحيتك</b>كلّم مدير النظام لو محتاج تضيف حد.</div></div>`;
+    return () => {};
+  }
+  const canEdit = can(ctx.profile, "users", "edit") || can(ctx.profile, "users", "add");
   const unsubs = [];
+  const store = { users: [], invites: [], roles: [] };
+  const meId = ctx.profile.id || ctx.profile.uid || ctx.uid;
 
   el.innerHTML = `
     <div class="page-head">
       <div>
         <div class="crumbs"><span>الإدارة</span><span>/</span><b>المستخدمين</b></div>
-        <h1>المستخدمين والصلاحيات <span class="sub">كل موظف بحسابه وصلاحيته</span></h1>
+        <h1>المستخدمين والصلاحيات <span class="sub">كل موظف بحسابه ودوره</span></h1>
       </div>
       <div class="head-actions">
-        <button class="btn primary" id="add-user">إضافة مستخدم</button>
+        <button class="btn" id="go-roles">الأدوار</button>
+        ${canEdit ? '<button class="btn primary" id="add-user">إضافة مستخدم</button>' : ""}
       </div>
     </div>
 
@@ -38,73 +47,114 @@ export async function render(el, ctx) {
     </div>
 
     <div class="card">
-      <div class="card-head"><div class="card-title">الصلاحيات</div></div>
-      <div class="card-body">
-        <dl class="dl">
-          ${ROLES.map((r) => `<div><dt>${esc(r.label)}</dt><dd style="font-size:12.5px;color:var(--ink-2)">${esc(r.desc)}</dd></div>`).join("")}
-        </dl>
-        <p style="font-size:11.5px;color:var(--ink-3);line-height:1.9;margin-top:8px">
-          الموظف بيدخل بحساب Google بتاعه — مش محتاج كلمة سر منك.
-          لو حد خرج من الشغل، أوقف حسابه من هنا وهيبطل يدخل على طول.
-        </p>
+      <div class="card-head"><div class="card-title">إزاي بيشتغل</div></div>
+      <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
+        تضيف الموظف ببريده مرة واحدة وتختار له دور، ويدخل بحساب Google بتاعه — مش محتاج كلمة سر منك.
+        الصلاحيات بتيجي من الدور، وأي تعديل في الدور بيتحدّث على الموظفين اللي عليه.
+        لو حد خرج من الشغل، أوقف حسابه وهيبطل يدخل على طول.
       </div>
     </div>`;
 
   const usersBox = el.querySelector("#users-box");
   const invitesBox = el.querySelector("#invites-box");
-  let users = [];
-  let invites = [];
+  const goRoles = el.querySelector("#go-roles");
+  if (goRoles) goRoles.onclick = () => ctx.navigate("roles");
 
-  function rolePill(role) {
-    const cls = role === "admin" ? "ok" : role === "cashier" ? "warn" : role === "store" ? "info" : "mute";
-    return `<span class="pill ${cls}">${esc(roleLabel(role))}</span>`;
+  function roleById(id) { return store.roles.find((r) => r.id === id); }
+  function roleNameOf(u) {
+    const r = roleById(u.roleId);
+    return r ? r.name : (u.roleName || u.role || "—");
+  }
+  function permSummary(perms) {
+    const p = perms || {};
+    const open = PERM_SECTIONS.filter((s) => p[s.key + ".view"] === true).map((s) => s.label);
+    return open.length ? open.join(" · ") : "مفيش أي قسم";
+  }
+
+  function someoneStillManages(userId, newPerms) {
+    const managers = store.users.filter((u) => {
+      if (u.active === false) return false;
+      const p = u.id === userId ? newPerms : (u.perms || permsOf(u));
+      return ADMIN_PERMS.every((k) => p[k] === true);
+    });
+    const selfInList = store.users.some((u) => u.id === meId);
+    return managers.length > 0 || !selfInList;
   }
 
   function paintUsers() {
-    el.querySelector("#u-count").textContent = users.length;
-    if (!users.length) {
+    el.querySelector("#u-count").textContent = store.users.length;
+    if (!store.users.length) {
       usersBox.innerHTML = emptyState("مفيش مستخدمين لسه", "اضغط «إضافة مستخدم» واكتب بريد الموظف.");
       return;
     }
     usersBox.innerHTML = `
       <div class="table-wrap"><table class="itable">
         <thead><tr>
-          <th>الاسم</th><th>البريد</th><th style="width:190px">الصلاحية</th>
-          <th style="width:110px">الحالة</th><th style="width:150px">آخر دخول</th><th style="width:120px"></th>
+          <th>الاسم</th><th>البريد</th><th style="width:180px">الدور</th><th>بيشوف</th>
+          <th style="width:100px">الحالة</th><th style="width:120px">آخر دخول</th><th style="width:110px"></th>
         </tr></thead>
         <tbody>
-          ${users.map((u, i) => `<tr class="${i % 2 ? "alt" : ""}" style="${u.active === false ? "opacity:.6" : ""}">
-            <td class="item-name">${esc(u.name || "—")}${(u.id === ctx.profile.id || u.id === ctx.profile.uid || u.id === ctx.uid) ? ' <small class="code">(أنت)</small>' : ""}</td>
-            <td class="code">${esc(u.email || "—")}</td>
-            <td>
-              <select class="input" data-role="${u.id}" ${(u.id === (ctx.profile.id || ctx.profile.uid || ctx.uid)) ? "disabled" : ""}>
-                ${ROLES.map((r) => `<option value="${r.key}" ${u.role === r.key ? "selected" : ""}>${esc(r.label)}</option>`).join("")}
-              </select>
-            </td>
-            <td>${u.active === false ? '<span class="pill bad">موقوف</span>' : '<span class="pill ok">نشط</span>'}</td>
-            <td class="muted" style="font-size:11px">${u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : "—"}</td>
-            <td>${(u.id === (ctx.profile.id || ctx.profile.uid || ctx.uid))
-              ? '<span class="muted" style="font-size:11px">حسابك</span>'
-              : `<button class="mini" data-toggle="${u.id}" data-active="${u.active === false ? "1" : "0"}">${u.active === false ? "تشغيل" : "إيقاف"}</button>`}</td>
-          </tr>`).join("")}
+          ${store.users.map((u, i) => {
+            const isMe = u.id === meId;
+            const p = u.perms || permsOf(u);
+            return `<tr class="${i % 2 ? "alt" : ""}" style="${u.active === false ? "opacity:.6" : ""}">
+              <td class="item-name">${esc(u.name || "—")}${isMe ? ' <small class="code">(أنت)</small>' : ""}</td>
+              <td class="code">${esc(u.email || "—")}</td>
+              <td>
+                ${canEdit && !isMe ? `<select class="input" data-role="${u.id}">
+                  ${store.roles.map((r) => `<option value="${r.id}" ${u.roleId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}
+                  ${u.roleId ? "" : `<option value="" selected>${esc(roleNameOf(u))}</option>`}
+                </select>` : `<span class="pill mute">${esc(roleNameOf(u))}</span>`}
+              </td>
+              <td class="muted" style="font-size:11px">${esc(permSummary(p))}</td>
+              <td>${u.active === false ? '<span class="pill bad">موقوف</span>' : '<span class="pill ok">نشط</span>'}</td>
+              <td class="muted" style="font-size:11px">${u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : "—"}</td>
+              <td>${isMe
+                ? '<span class="muted" style="font-size:11px">حسابك</span>'
+                : canEdit ? `<button class="mini" data-toggle="${u.id}" data-active="${u.active === false ? "1" : "0"}">${u.active === false ? "تشغيل" : "إيقاف"}</button>` : "—"}</td>
+            </tr>`;
+          }).join("")}
         </tbody>
       </table></div>`;
 
     usersBox.querySelectorAll("[data-role]").forEach((sel) => {
       sel.onchange = async () => {
-        const id = sel.dataset.role;
-        const role = sel.value;
+        const u = store.users.find((x) => x.id === sel.dataset.role);
+        const role = roleById(sel.value);
+        if (!u || !role) return;
+        const newPerms = { ...(role.perms || {}) };
+        if (!someoneStillManages(u.id, newPerms)) {
+          sel.value = u.roleId || "";
+          return openModal({
+            title: "التغيير ده هيقفل عليك إدارة المستخدمين",
+            body: `<p style="font-size:13px;line-height:1.9">لو الموظف ده بقى على دور «${esc(role.name)}»، مفيش أي مستخدم نشط هيقدر يفتح صفحة المستخدمين أو يعدّل الأدوار.</p>
+                   <p style="font-size:12.5px;line-height:1.9;color:var(--ink-2)">خلّي حد على الأقل (يفضل حسابك) على دور فيه <b>يشوف</b> و<b>يعدل</b> على «المستخدمين والأدوار».</p>`,
+            footer: `<button class="btn primary" data-close>تمام</button>`
+          });
+        }
         try {
-          await updateDoc(doc(db, COL.users, id), { role, roleChangedAt: serverTimestamp() });
-          toast(`الصلاحية اتغيرت لـ ${roleLabel(role)}`, "ok");
+          await updateDoc(doc(db, COL.users, u.id), {
+            roleId: role.id, roleName: role.name, perms: newPerms,
+            role: newPerms["users.edit"] ? "admin" : "user",
+            roleChangedAt: serverTimestamp()
+          });
+          toast(`${u.name || "الموظف"} بقى «${role.name}»`, "ok");
         } catch (err) { toastError(err); }
       };
     });
+
     usersBox.querySelectorAll("[data-toggle]").forEach((b) => {
       const id = b.dataset.toggle;
       const makingActive = b.dataset.active === "1";
       b.onclick = async () => {
         if (!makingActive) {
+          if (!someoneStillManages(id, {})) {
+            return openModal({
+              title: "مش هينفع توقف الحساب ده",
+              body: `<p style="font-size:13px;line-height:1.9">ده آخر مستخدم نشط يقدر يدير المستخدمين — لو وقفته مش هتقدر ترجّع أي صلاحية.</p>`,
+              footer: `<button class="btn primary" data-close>تمام</button>`
+            });
+          }
           const ok = await confirmBox("الحساب هيتوقف ومش هيقدر يدخل النظام لحد ما تشغّله تاني.", {
             title: "إيقاف مستخدم", okText: "إيقاف", danger: true
           });
@@ -119,22 +169,22 @@ export async function render(el, ctx) {
   }
 
   function paintInvites() {
-    el.querySelector("#i-count").textContent = invites.length;
-    if (!invites.length) {
+    el.querySelector("#i-count").textContent = store.invites.length;
+    if (!store.invites.length) {
       invitesBox.innerHTML = emptyState("مفيش دعوات مفتوحة", "أي حد تضيفه هنا هيظهر في القايمة دي لحد أول دخول.");
       return;
     }
     invitesBox.innerHTML = `
       <div class="table-wrap"><table class="itable">
-        <thead><tr><th>البريد</th><th>الاسم</th><th style="width:170px">الصلاحية</th>
+        <thead><tr><th>البريد</th><th>الاسم</th><th style="width:170px">الدور</th>
           <th style="width:150px">تاريخ الإضافة</th><th style="width:110px"></th></tr></thead>
         <tbody>
-          ${invites.map((v, i) => `<tr class="${i % 2 ? "alt" : ""}">
+          ${store.invites.map((v, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(v.email || v.id)}</td>
             <td>${esc(v.name || "—")}</td>
-            <td>${rolePill(v.role)}</td>
+            <td><span class="pill mute">${esc(v.roleName || "—")}</span></td>
             <td class="muted" style="font-size:11px">${v.invitedAt ? fmtDateTime(v.invitedAt) : "—"}</td>
-            <td><button class="mini" data-cancel-invite="${v.id}">إلغاء</button></td>
+            <td>${canEdit ? `<button class="mini" data-cancel-invite="${v.id}">إلغاء</button>` : "—"}</td>
           </tr>`).join("")}
         </tbody>
       </table></div>`;
@@ -152,7 +202,9 @@ export async function render(el, ctx) {
     });
   }
 
-  el.querySelector("#add-user").onclick = () => {
+  const addBtn = el.querySelector("#add-user");
+  if (addBtn) addBtn.onclick = () => {
+    if (!store.roles.length) return toast("اعمل دور الأول من صفحة الأدوار.", "err");
     const m = openModal({
       title: "إضافة مستخدم",
       body: `
@@ -160,16 +212,16 @@ export async function render(el, ctx) {
           <input class="input" id="nu-email" placeholder="name@gmail.com" dir="ltr"></div>
         <div class="field" style="margin-bottom:9px"><label class="lbl">الاسم</label>
           <input class="input" id="nu-name" placeholder="اسم الموظف"></div>
-        <div class="field"><label class="lbl">الصلاحية</label>
+        <div class="field"><label class="lbl">الدور</label>
           <div class="role-pick">
-            ${ROLES.filter((r) => r.key !== "user").map((r, i) => `
+            ${store.roles.map((r, i) => `
               <label class="role-opt">
-                <input type="radio" name="nu-role" value="${r.key}" ${i === 0 ? "checked" : ""}>
-                <span class="role-in"><b>${esc(r.label)}</b><small>${esc(r.desc)}</small></span>
+                <input type="radio" name="nu-role" value="${r.id}" ${i === 0 ? "checked" : ""}>
+                <span class="role-in"><b>${esc(r.name)}</b><small>${esc(permSummary(r.perms))}</small></span>
               </label>`).join("")}
           </div></div>
         <p style="font-size:11.5px;color:var(--ink-3);line-height:1.9;margin-top:10px">
-          الموظف بيدخل بحساب Google بنفس البريد ده. أول ما يدخل بيتفتح له حساب بالصلاحية اللي اخترتها.
+          الموظف بيدخل بحساب Google بنفس البريد ده. أول ما يدخل بيتفتح له حساب بصلاحيات الدور اللي اخترته.
         </p>`,
       footer: `<button class="btn" data-close>إلغاء</button>
                <button class="btn primary" id="nu-save">إضافة</button>`
@@ -177,16 +229,19 @@ export async function render(el, ctx) {
     m.foot.querySelector("#nu-save").onclick = async () => {
       const email = m.body.querySelector("#nu-email").value.trim().toLowerCase();
       const name = m.body.querySelector("#nu-name").value.trim();
-      const roleEl = m.body.querySelector('input[name="nu-role"]:checked');
-      const role = roleEl ? roleEl.value : "cashier";
+      const picked = m.body.querySelector('input[name="nu-role"]:checked');
+      const role = roleById(picked ? picked.value : "");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast("اكتب بريد صحيح.", "err");
+      if (!role) return toast("اختر الدور.", "err");
       const btn = m.foot.querySelector("#nu-save");
       btn.disabled = true;
       try {
         await setDoc(doc(db, COL.invites, email), {
-          email, name, role, active: true,
+          email, name,
+          roleId: role.id, roleName: role.name, perms: { ...(role.perms || {}) },
+          active: true,
           invitedAt: serverTimestamp(),
-          invitedBy: ctx.profile.id || ctx.profile.uid || "",
+          invitedBy: meId || "",
           invitedByName: ctx.profile.name || ""
         });
         toast("تمت إضافة المستخدم — أول ما يدخل بحساب Google هيشتغل", "ok");
@@ -198,26 +253,23 @@ export async function render(el, ctx) {
     };
   };
 
-  if (!admin) {
-    usersBox.innerHTML = emptyState("الصفحة دي للمدير بس", "كلّم مدير النظام لو محتاج تضيف حد أو تغيّر صلاحية.");
-    invitesBox.innerHTML = "";
-    el.querySelector("#add-user").style.display = "none";
-    return () => unsubs.forEach((u) => u());
-  }
-
-  unsubs.push(onSnapshot(query(collection(db, COL.users), orderBy("name")), (snap) => {
-    users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  unsubs.push(onSnapshot(collection(db, COL.users), (snap) => {
+    store.users = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
     paintUsers();
   }, (err) => {
     usersBox.innerHTML = emptyState("مش مسموح تقرأ قائمة المستخدمين", err.message || "");
   }));
 
-  unsubs.push(onSnapshot(query(collection(db, COL.invites), orderBy("invitedAt", "desc")), (snap) => {
-    invites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  unsubs.push(onSnapshot(collection(db, COL.invites), (snap) => {
+    store.invites = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     paintInvites();
-  }, () => {
-    invitesBox.innerHTML = emptyState("مفيش دعوات مفتوحة", "");
-  }));
+  }, () => { invitesBox.innerHTML = emptyState("مفيش دعوات مفتوحة", ""); }));
+
+  unsubs.push(onSnapshot(collection(db, COL.roles), (snap) => {
+    store.roles = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    paintUsers();
+  }, () => {}));
 
   return () => unsubs.forEach((u) => u());
 }

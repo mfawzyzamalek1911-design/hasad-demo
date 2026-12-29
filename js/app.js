@@ -9,7 +9,7 @@ import {
   createUserWithEmailAndPassword
 } from "./db.js";
 import { toast, toastError, esc, initials } from "./util.js";
-import { canSeePage, roleLabel } from "./db.js";
+import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js";
 
 import * as home from "./pages/home.js";
 import * as purchases from "./pages/purchases.js";
@@ -22,6 +22,7 @@ import * as cash from "./pages/cash.js";
 import * as reports from "./pages/reports.js";
 import * as settings from "./pages/settings.js";
 import * as users from "./pages/users.js";
+import * as roles from "./pages/roles.js";
 
 // كل صفحة في النظام: الاسم اللي في القائمة → العنوان + دالة الرسم
 const PAGES = {
@@ -37,6 +38,7 @@ const PAGES = {
   cash: { title: "الخزنة", doc: "الخزنة — الوارد والمنصرف", render: cash.render },
   reports: { title: "التقارير", doc: "التقارير — مبيعات ومشتريات ومخزون", render: reports.render },
   users: { title: "المستخدمين", doc: "الإدارة — المستخدمين والصلاحيات", render: users.render },
+  roles: { title: "الأدوار", doc: "الإدارة — الأدوار والصلاحيات", render: roles.render },
   settings: { title: "الإعدادات", doc: "الإعدادات — بيانات المحل والنسخ الاحتياطية", render: settings.render }
 };
 
@@ -221,6 +223,7 @@ onAuthStateChanged(auth, async (user) => {
   $("#login-screen").classList.add("hidden");
   $("#app-screen").classList.remove("hidden");
   paintUser();
+  ensureDefaultRoles(profile);
   navigate(location.hash.replace("#/", "") || "home");
 });
 
@@ -246,11 +249,22 @@ async function resolveProfile(user) {
       if (inv.exists()) {
         const d = inv.data();
         if (d.active === false) return { error: "stopped" };
-        // أول دخول: بنفتح له مستند users بصلاحيته
+        // أول دخول: بنفتح له مستند users بصلاحيات الدور اللي اتعيّن له
+        let perms = d.perms;
+        let roleName = d.roleName || "";
+        if ((!perms || !Object.keys(perms).length) && d.roleId) {
+          try {
+            const rs = await getDoc(doc(db, COL.roles, d.roleId));
+            if (rs.exists()) { perms = rs.data().perms || {}; roleName = rs.data().name || roleName; }
+          } catch (e) { /* القواعد ممكن تمنع — بنكمل بالمتاح */ }
+        }
         const profile = {
           name: d.name || (user.displayName || user.email || "مستخدم"),
           email: user.email,
-          role: d.role || "cashier",
+          roleId: d.roleId || "",
+          roleName,
+          perms: perms || {},
+          role: (perms && perms["users.edit"]) ? "admin" : "user",
           active: true
         };
         try {
@@ -277,11 +291,14 @@ async function resolveProfile(user) {
         name: owner.data().name || "المدير",
         email: user.email,
         role: "admin",
+        roleName: "مدير",
+        perms: permsAll(),
         active: true
       };
       try {
         await setDoc(doc(db, COL.users, user.uid), {
-          name: profile.name, email: profile.email, role: "admin", active: true,
+          name: profile.name, email: profile.email, role: "admin",
+          roleName: "مدير", perms: permsAll(), active: true,
           joinedAt: serverTimestamp()
         }, { merge: true });
       } catch (e) {
@@ -297,7 +314,7 @@ async function resolveProfile(user) {
 
 function paintUser() {
   const p = state.profile;
-  const roleText = roleLabel(p.role);
+  const roleText = roleLabel(p);
   $("#sb-name").textContent = p.name || "مستخدم";
   $("#sb-role").textContent = roleText;
   $("#sb-avatar").textContent = initials(p.name || "م");

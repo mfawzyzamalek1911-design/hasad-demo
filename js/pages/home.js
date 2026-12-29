@@ -6,7 +6,7 @@
 
 import {
   db, COL, collection, doc, onSnapshot, query, orderBy, limit, isAdmin, stockValueOf, avgCostOf,
-  canSellRole, canBuyRole
+  canSellRole, canBuyRole, can
 } from "../db.js";
 import { esc, money, kg, num, fmtDate, todayISO, openModal, toast } from "../util.js";
 import { loadWarehouses, loadPartners } from "../lookups.js";
@@ -24,7 +24,7 @@ export async function render(el, ctx) {
   // كل دور بيشوف اللي من صلاحيته بس — وبيتقرأ من قاعدة البيانات اللي من صلاحيته بس
   const canSell = canSellRole(ctx.profile);
   const canBuy = canBuyRole(ctx.profile);
-  const canTreasury = ctx.profile.role === "admin" || ctx.profile.role === "user";
+  const canTreasury = can(ctx.profile, "cash", "view");
 
   el.innerHTML = `
     <div class="page-head">

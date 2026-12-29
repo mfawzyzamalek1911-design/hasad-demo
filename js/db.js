@@ -29,6 +29,7 @@ export {
 export const COL = {
   users: "users",
   invites: "invites",
+  roles: "roles",
   warehouses: "warehouses",
   suppliers: "suppliers",
   customers: "customers",
@@ -148,44 +149,108 @@ export async function getUserProfile(uid) {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
-export function isAdmin(profile) {
-  return !!profile && profile.role === "admin";
-}
 
 // ============================================================
-// الصلاحيات: مدير / كاشير / أمين مخزن
-// "user" صلاحية قديمة (كل الصفحات من غير إدارة المستخدمين والأرباح)
+// الصلاحيات: أقسام × أفعال (يشوف / يضيف / يعدل / يحذف)
+// كل مستخدم شايل صلاحياته في مستنده (perms) — والأدوار مجرد قوالب
+// المدير بيعدّلها أو يعمل أدوار جديدة من صفحة الأدوار.
 // ============================================================
-export const ROLES = [
-  { key: "admin", label: "مدير", desc: "كل حاجة: بيع، مشتريات، مخزون، تقارير، إعدادات والمستخدمين" },
-  { key: "cashier", label: "كاشير", desc: "البيع والمرتجعات والعملاء والفواتير المعلقة" },
-  { key: "store", label: "أمين مخزن", desc: "المشتريات والمخزون والموردين والفواتير المعلقة" },
-  { key: "user", label: "مستخدم (كل الصفحات)", desc: "زي المدير من غير إدارة المستخدمين والأرباح" }
+export const PERM_SECTIONS = [
+  { key: "sales", label: "المبيعات", pages: ["sales", "customers"] },
+  { key: "purchases", label: "المشتريات", pages: ["purchases", "suppliers", "supplier-new"] },
+  { key: "stock", label: "المخزون", pages: ["stock"] },
+  { key: "returns", label: "المرتجعات", pages: ["returns"] },
+  { key: "pending", label: "الفواتير المعلقة", pages: ["pending"] },
+  { key: "cash", label: "الخزنة", pages: ["cash"] },
+  { key: "reports", label: "التقارير", pages: ["reports"] },
+  { key: "users", label: "المستخدمين والأدوار", pages: ["users", "roles"] },
+  { key: "settings", label: "الإعدادات", pages: ["settings"] }
 ];
-export function roleLabel(role) {
-  const r = ROLES.find((x) => x.key === role);
-  return r ? r.label : "مستخدم";
+export const PERM_ACTIONS = [
+  { key: "view", label: "يشوف" },
+  { key: "add", label: "يضيف" },
+  { key: "edit", label: "يعدل" },
+  { key: "delete", label: "يحذف" }
+];
+
+// كل الصلاحيات مفتوحة (المدير)
+export function permsAll() {
+  const out = {};
+  PERM_SECTIONS.forEach((s) => PERM_ACTIONS.forEach((a) => { out[s.key + "." + a.key] = true; }));
+  return out;
 }
-const PAGES_BY_ROLE = {
-  admin: null, // كل الصفحات
-  user: null,
-  cashier: ["home", "sales", "returns", "pending"],
-  store: ["home", "purchases", "stock", "pending"]
-};
-// بيع/مشتريات حسب الصلاحية (بتستخدمها صفحات كتير عشان تخفي اللي مش من صلاحيتها)
+// قوالب جاهزة — بتتحول لمستندات عادية في مجموعة roles وتقدر تتعدل
+export function roleTemplates() {
+  const all = permsAll();
+  const cashier = {};
+  ["sales.view", "sales.add", "returns.view", "returns.add", "pending.view"].forEach((k) => { cashier[k] = true; });
+  const store = {};
+  ["purchases.view", "purchases.add", "purchases.edit", "stock.view", "stock.add", "stock.edit",
+   "pending.view", "pending.add", "pending.delete"].forEach((k) => { store[k] = true; });
+  return [
+    { key: "admin", name: "مدير", desc: "كل حاجة في النظام", perms: all, builtin: true },
+    { key: "cashier", name: "كاشير", desc: "البيع والمرتجعات والفواتير المعلقة", perms: cashier, builtin: true },
+    { key: "store", name: "أمين مخزن", desc: "المشتريات والمخزون والفواتير المعلقة", perms: store, builtin: true }
+  ];
+}
+// الصلاحيات القديمة (role نص) بتتحول لصلاحيات — للتوافق مع الحسابات القديمة
+export function permsFromLegacyRole(role) {
+  if (role === "admin") return permsAll();
+  if (role === "user") {
+    const p = permsAll();
+    p["users.view"] = false; p["users.add"] = false; p["users.edit"] = false; p["users.delete"] = false;
+    return p;
+  }
+  if (role === "cashier") return roleTemplates()[1].perms;
+  if (role === "store") return roleTemplates()[2].perms;
+  return {};
+}
+// صلاحيات المستخدم: من مستنده، وإلا من الدور القديم
+export function permsOf(profile) {
+  if (!profile) return {};
+  if (profile.perms && typeof profile.perms === "object") return profile.perms;
+  return permsFromLegacyRole(profile.role);
+}
+export function can(profile, section, action) {
+  const p = permsOf(profile);
+  return p[section + "." + action] === true;
+}
+export function isAdmin(profile) {
+  // "مدير" = يقدر يدير المستخدمين (مش مجرد اسم دور)
+  return can(profile, "users", "edit") || can(profile, "users", "add");
+}
+export function roleLabel(profileOrName) {
+  if (typeof profileOrName === "string") return profileOrName;
+  return (profileOrName && (profileOrName.roleName || profileOrName.role)) || "مستخدم";
+}
 export function canSellRole(profile) {
-  if (!profile) return false;
-  return ["admin", "user", "cashier"].includes(profile.role);
+  return can(profile, "sales", "add") || can(profile, "sales", "view");
 }
 export function canBuyRole(profile) {
-  if (!profile) return false;
-  return ["admin", "user", "store"].includes(profile.role);
+  return can(profile, "purchases", "add") || can(profile, "purchases", "view");
 }
+// الصفحة بتفتح لو المستخدم شايف القسم بتاعها
 export function canSeePage(profile, page) {
   if (!profile) return false;
-  const allowed = PAGES_BY_ROLE[profile.role];
-  if (!allowed) return true; // مدير أو مستخدم قديم
-  return allowed.includes(page);
+  if (page === "home") return true;
+  const sec = PERM_SECTIONS.find((s) => s.pages.includes(page));
+  if (!sec) return true;
+  return can(profile, sec.key, "view");
+}
+// إنشاء قوالب الأدوار أول مرة (المدير بس، ومرة واحدة)
+export async function ensureDefaultRoles(profile) {
+  try {
+    if (!isAdmin(profile)) return;
+    const snap = await getDocs(collection(db, COL.roles));
+    if (!snap.empty) return;
+    const templates = roleTemplates();
+    for (const t of templates) {
+      await setDoc(doc(db, COL.roles, t.key), {
+        name: t.name, desc: t.desc, perms: t.perms, builtin: true, active: true,
+        createdAt: serverTimestamp()
+      });
+    }
+  } catch (e) { /* مش مشكلة لو ممنوع — الصفحة بتعرض زرار إنشاء القوالب */ }
 }
 
 // ============================================================
