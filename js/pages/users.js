@@ -81,6 +81,14 @@ export async function render(el, ctx) {
     return managers.length > 0 || !selfInList;
   }
 
+  const initialsOf = (name) => {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "؟";
+    const a = parts[0][0] || "";
+    const b = parts.length > 1 ? parts[1][0] : "";
+    return (a + b).toUpperCase();
+  };
+
   function paintUsers() {
     el.querySelector("#u-count").textContent = store.users.length;
     if (!store.users.length) {
@@ -90,16 +98,21 @@ export async function render(el, ctx) {
     usersBox.innerHTML = `
       <div class="table-wrap"><table class="itable">
         <thead><tr>
-          <th>الاسم</th><th>البريد</th><th style="width:180px">الدور</th><th>بيشوف</th>
-          <th style="width:100px">الحالة</th><th style="width:120px">آخر دخول</th><th style="width:110px"></th>
+          <th>المستخدم</th><th style="width:180px">الدور</th><th>بيشوف</th>
+          <th style="width:100px">الحالة</th><th style="width:130px">آخر دخول</th><th style="width:120px"></th>
         </tr></thead>
         <tbody>
           ${store.users.map((u, i) => {
             const isMe = u.id === meId;
             const p = u.perms || permsOf(u);
             return `<tr class="${i % 2 ? "alt" : ""}" style="${u.active === false ? "opacity:.6" : ""}">
-              <td class="item-name">${esc(u.name || "—")}${isMe ? ' <small class="code">(أنت)</small>' : ""}</td>
-              <td class="code">${esc(u.email || "—")}</td>
+              <td class="u-user">
+                <span class="u-av">${esc(initialsOf(u.name))}</span>
+                <span class="u-txt">
+                  <b>${esc(u.name || "—")}${isMe ? ' <small class="code">(أنت)</small>' : ""}</b>
+                  <small>${esc(u.email || "—")}</small>
+                </span>
+              </td>
               <td>
                 ${canEdit && !isMe ? `<select class="input" data-role="${u.id}">
                   ${store.roles.map((r) => `<option value="${r.id}" ${u.roleId === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}
@@ -111,7 +124,11 @@ export async function render(el, ctx) {
               <td class="muted" style="font-size:11px">${u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : "—"}</td>
               <td>${isMe
                 ? '<span class="muted" style="font-size:11px">حسابك</span>'
-                : canEdit ? `<button class="mini" data-toggle="${u.id}" data-active="${u.active === false ? "1" : "0"}">${u.active === false ? "تشغيل" : "إيقاف"}</button>` : "—"}</td>
+                : canEdit ? `<button class="u-btn${u.active === false ? " on" : ""}" data-toggle="${u.id}" data-active="${u.active === false ? "1" : "0"}">
+                  ${u.active === false
+                    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg> تشغيل'
+                    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg> إيقاف'}
+                </button>` : "—"}</td>
             </tr>`;
           }).join("")}
         </tbody>

@@ -10,6 +10,7 @@ import {
 import {
   esc, money, kg, num, fmtDate, fmtDateTime, todayISO, firstOfMonthISO, emptyState, toast, toastError
 } from "../util.js";
+import { openRangePicker } from "../datepick.js";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -26,22 +27,60 @@ export async function render(el, ctx) {
       </div>
       <div class="head-actions">
         <button class="btn" id="print">طباعة</button>
-        <button class="btn primary" id="run">عرض التقرير</button>
       </div>
     </div>
-    <div class="card">
+    <div class="rep-layout">
+    <div class="card rep-filter rep-opts">
       <div class="card-body">
-        <div class="fields">
-          <div class="field"><label class="lbl">من تاريخ</label>
-            <input class="input mono" id="r-from" type="date" value="${firstOfMonthISO()}"></div>
-          <div class="field"><label class="lbl">إلى تاريخ</label>
-            <input class="input mono" id="r-to" type="date" value="${todayISO()}"></div>
+        <div class="rep-bar">
+          <button class="rng-trigger" id="r-range">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            <span id="r-range-txt">اختار الفترة</span>
+            <i class="rng-caret"></i>
+          </button>
+          <div class="rep-fld"><label class="lbl">من</label>
+            <div class="date-wrap">
+              <input class="input mono" id="r-from" type="date" value="${firstOfMonthISO()}">
+              <svg class="date-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            </div></div>
+          <div class="rep-fld"><label class="lbl">إلى</label>
+            <div class="date-wrap">
+              <input class="input mono" id="r-to" type="date" value="${todayISO()}">
+              <svg class="date-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            </div></div>
+          <button class="btn-run" id="run">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19h-2"/></svg>
+            عرض التقرير
+          </button>
         </div>
       </div>
     </div>
-    <div id="report-body"></div>`;
+    <div id="report-body"></div>
+    </div>`;
 
   el.querySelector("#run").onclick = run;
+
+  // منتقي الفترة: بيضبط الحقلين ويشغّل التقرير
+  const syncRangeLabel = () => {
+    const f = el.querySelector("#r-from").value, t = el.querySelector("#r-to").value;
+    const txt = el.querySelector("#r-range-txt");
+    if (txt) txt.textContent = f && t ? `من ${fmtDate(f)} إلى ${fmtDate(t)}` : "اختار الفترة";
+  };
+  el.querySelector("#r-range").onclick = () => {
+    openRangePicker({
+      from: el.querySelector("#r-from").value,
+      to: el.querySelector("#r-to").value,
+      anchor: el.querySelector("#r-range"),
+      onPick: ({ from, to }) => {
+        el.querySelector("#r-from").value = from;
+        el.querySelector("#r-to").value = to;
+        syncRangeLabel();
+        run();
+      }
+    });
+  };
+  ["#r-from", "#r-to"].forEach((sel) => el.querySelector(sel).addEventListener("change", syncRangeLabel));
+  syncRangeLabel();
   el.querySelector("#print").onclick = () => window.print();
 
   // المخزون والأرصدة بيتحدثوا لحظيًا (مش مرتبطين بفترة)
@@ -90,6 +129,13 @@ export async function render(el, ctx) {
     const pVat = p.reduce((x, i) => x + Number(i.vatPiastres || 0), 0);
 
     body.innerHTML = `
+      <div class="rep-export">
+        <div class="rep-export-l">تقرير ${fmtDate(el.querySelector("#r-from").value)} ← ${fmtDate(el.querySelector("#r-to").value)}</div>
+        <div class="rep-export-r">
+          <button class="rep-xbtn" data-x="xls">Excel</button>
+          <button class="rep-xbtn" data-x="csv">CSV</button>
+        </div>
+      </div>
       <div class="stats" style="margin-bottom:13px">
         <div class="card stat"><div class="si g">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.6 12.6 12 21.2l-9.2-9.2V4h8l9.8 8.6z"/></svg></div>
@@ -126,6 +172,15 @@ export async function render(el, ctx) {
             <td><span class="pill mute">${PAY_LABEL[x.paymentType] || "نقدي"}</span></td>
             ${admin ? `<td class="num">${money(x.profitPiastres || 0)}</td>` : ""}
           </tr>`).join("")}</tbody>
+          <tfoot><tr>
+            <td colspan="3">إجمالي ${num(s.length)} فاتورة</td>
+            <td class="total-cell">${money(sNet)}</td>
+            ${sVat ? `<td class="num">${money(sVat)}</td>` : ""}
+            <td class="num">${money(sPaid)}</td>
+            <td class="num">${money(sNet - sPaid)}</td>
+            <td></td>
+            ${admin ? `<td class="num">${money(sProfit)}</td>` : ""}
+          </tr></tfoot>
         </table></div>` : emptyState("مفيش مبيعات في الفترة دي", "")}
       </div>
 
@@ -144,12 +199,44 @@ export async function render(el, ctx) {
             <td class="num">${money(x.paidPiastres)}</td>
             <td class="num">${money(x.netPiastres - x.paidPiastres)}</td>
           </tr>`).join("")}</tbody>
+          <tfoot><tr>
+            <td colspan="4">إجمالي ${num(p.length)} فاتورة</td>
+            <td class="total-cell">${money(pNet)}</td>
+            ${pVat ? `<td class="num">${money(pVat)}</td>` : ""}
+            <td class="num">${money(pPaid)}</td>
+            <td class="num">${money(pNet - pPaid)}</td>
+          </tr></tfoot>
         </table></div>` : emptyState("مفيش مشتريات في الفترة دي", "")}
       </div>
 
       <div id="static-box"></div>`;
 
+    body.querySelectorAll("[data-x]").forEach((b) => (b.onclick = () => exportReport(b.dataset.x)));
     paintStatic();
+  }
+
+  function exportReport(kind) {
+    const s = [...sales].sort(sortByDate), p = [...purchases].sort(sortByDate);
+    const head = ["النوع", "الفاتورة", "التاريخ", "الطرف", "الصافي", "المدفوع", "الباقي"];
+    const rows = [
+      ...s.map((x) => ["بيع", x.invoiceNo, x.date, x.customerName || "عميل نقدي", (x.netPiastres / 100).toFixed(2), (x.paidPiastres / 100).toFixed(2), ((x.netPiastres - x.paidPiastres) / 100).toFixed(2)]),
+      ...p.map((x) => ["مشتريات", x.invoiceNo, x.date, x.supplierName || "بدون مورد", (x.netPiastres / 100).toFixed(2), (x.paidPiastres / 100).toFixed(2), ((x.netPiastres - x.paidPiastres) / 100).toFixed(2)])
+    ];
+    const from = el.querySelector("#r-from").value, to = el.querySelector("#r-to").value;
+    let blob, name;
+    if (kind === "xls") {
+      const html = `<html dir="rtl"><head><meta charset="utf-8"></head><body><table border="1"><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table></body></html>`;
+      blob = new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel;charset=utf-8" });
+      name = `hasad-report-${from}_${to}.xls`;
+    } else {
+      const csv = "\ufeff" + [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+      blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      name = `hasad-report-${from}_${to}.csv`;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
   // تقرير المخزون والأرصدة (بيتقري من البيانات الحالية)
