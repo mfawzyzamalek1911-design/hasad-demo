@@ -29,8 +29,8 @@ export async function render(el, ctx) {
       sub: "فواتير متوقفة زي ما هي — تتنفّذ في أي وقت من غير ما تتكتب تاني.",
       actions: ""
     })}
-    <div id="p-nav"></div>
     <div id="kstats"></div>
+    <div id="p-nav"></div>
     <div class="pur-filters">
       <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="pq" placeholder="ابحث بالعميل أو المورد أو المخزن…"></div></label>
       <button class="pur-reset" id="p-reset" title="إعادة ضبط البحث">${I.reset}</button>

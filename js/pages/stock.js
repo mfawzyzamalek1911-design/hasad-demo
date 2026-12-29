@@ -25,13 +25,13 @@ export async function render(el, ctx) {
       sub: "الرصيد الفعلي لكل صنف في مخزنه — بيتغيّر من المشتريات والبيع بس.",
       actions: btnPri("add-item", "إضافة صنف", I.plus) + btnOut("stocktake", "جرد المخزون", I.check) + btnOut("refresh", "تحديث الأرصدة", I.reset)
     })}
+    <div id="stats"></div>
     <div id="st-nav">${nav([
       { k: "", label: "كل الأصناف" },
       { k: "ok", label: "متاح" },
       { k: "low", label: "تحت الحد الأدنى" },
       { k: "zero", label: "خلص" }
     ], "")}</div>
-    <div id="stats"></div>
     <div class="pur-filters">
       <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="q" placeholder="ابحث باسم الصنف أو الكود…"></div></label>
       <label class="pur-f"><span>المخزن</span><select class="pur-sel" id="f-warehouse"><option value="">كل المخازن</option></select></label>

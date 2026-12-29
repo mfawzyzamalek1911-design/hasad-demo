@@ -783,10 +783,6 @@ export async function render(el, ctx) {
         sub: "كل فاتورة بتخصم الوزن من المخزن وبتحدّث الخزنة ورصيد العميل.",
         actions: btnPri("new-sale", "فاتورة بيع جديدة", I.plus, st.due ? num(st.due) : "") + btnOut("chip-cancelled", showCancelled ? "إخفاء الملغى" : "عرض الملغى", I.list)
       })}
-      <div id="sal-nav">${nav([
-        { k: "list", label: "آخر الفواتير", count: num(st.total) },
-        { k: "new", label: "ورقة مفتوحة" }
-      ], "list")}</div>
       ${kpiWrap([
         kpi({ tone: "a", label: "إجمالي الفواتير", value: num(st.total), sub: `${num(st.total)} فاتورة · ${num(st.cancelled)} ملغاة`, icon: I.doc }),
         kpi({ tone: "b", label: "عليها متبقي", value: num(st.due), sub: "فاتورة محتاجة تحصيل", icon: I.clock }),
@@ -796,6 +792,10 @@ export async function render(el, ctx) {
           ? kpi({ tone: "e", label: "الربح التقديري", value: money(st.profit), sub: "ج.م على الفواتير النشطة", icon: I.tax })
           : kpi({ tone: "e", label: "المرتجع", value: money(st.returned), sub: "ج.م مرتجعة من الفواتير", icon: I.tax })
       ])}
+      <div id="sal-nav">${nav([
+        { k: "list", label: "آخر الفواتير", count: num(st.total) },
+        { k: "new", label: "ورقة مفتوحة" }
+      ], "list")}</div>
       <div class="pur-filters">
         <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="sf-q" placeholder="رقم الفاتورة، العميل، الكاشير…" value="${esc(sflt.q)}"></div></label>
         <label class="pur-f"><span>الدفع</span>

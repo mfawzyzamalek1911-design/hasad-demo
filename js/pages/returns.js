@@ -71,7 +71,13 @@ export async function render(el, ctx) {
         ${tabs(TABS.map((t) => ({ k: t.k, label: t.label, count: num(counts[t.k] || 0) })), store.tab)}
         <div class="pur-bar" id="ret-bar"></div>
         <div class="pur-filters" style="margin:0;border:0;border-radius:0;border-bottom:1px solid var(--line)">
-          <label class="pur-f q"><span>بحث</span><div class="pur-in">${I.search}<input id="ret-q" placeholder="رقم المرتجع أو الفاتورة أو الاسم…" value="${esc(store.q)}"></div></label>
+          <div class="pur-f q"><span>بحث</span>
+            <div class="ret-searchrow">
+              <div class="pur-in">${I.search}<input id="ret-q" placeholder="رقم المرتجع أو الفاتورة أو الاسم…" value="${esc(store.q)}"></div>
+              <button class="pur-btn pri" id="ret-search-btn">${I.search} بحث</button>
+              <button class="pur-btn ghost" id="ret-clear-btn">${I.x} مسح</button>
+            </div>
+          </div>
           <label class="pur-f"><span>نوع الاسترداد</span>
             <select class="pur-sel" id="ret-refund">
               <option value="all">كل الأنواع</option>
@@ -95,6 +101,12 @@ export async function render(el, ctx) {
     view.querySelector("#ret-from").onchange = (e) => { store.from = e.target.value; paintRows(); };
     view.querySelector("#ret-to").onchange = (e) => { store.to = e.target.value; paintRows(); };
     view.querySelector("#ret-refund").onchange = (e) => { store.refund = e.target.value; paintRows(); };
+    const rsearch = view.querySelector("#ret-search-btn");
+    if (rsearch) rsearch.onclick = () => { store.q = view.querySelector("#ret-q").value.trim(); paintRows(); };
+    const rclear = view.querySelector("#ret-clear-btn");
+    if (rclear) rclear.onclick = () => {
+      store.q = ""; const qi = view.querySelector("#ret-q"); if (qi) qi.value = ""; paintRows();
+    };
     const rreset = view.querySelector("#ret-reset");
     if (rreset) rreset.onclick = () => { store.q = ""; store.refund = "all"; store.from = ""; store.to = ""; paintList(); };
     paintRows();
@@ -124,10 +136,17 @@ export async function render(el, ctx) {
     const shownEl = view.querySelector("#ret-shown");
     if (shownEl) shownEl.textContent = rows.length;
     if (!rows.length) {
-      box.innerHTML = emptyState(
-        store.returns.length ? "مفيش مرتجعات بالفلتر ده" : "مفيش مرتجعات لسه",
-        store.returns.length ? "جرّب تاب تاني أو وسّع مدى التاريخ." : "اضغط «إنشاء مرتجع» وابدأ برقم الفاتورة."
-      );
+      const filtered = store.returns.length > 0;
+      box.innerHTML = `<div class="empty-block">
+        <div class="eb-ico">${I.doc}</div>
+        <b>${filtered ? "مفيش مرتجعات بالفلتر ده" : "مفيش مرتجعات مسجلة لسه"}</b>
+        <p>${filtered ? "جرّب تاب تاني أو وسّع مدى التاريخ." : "أول مرتجع بيتسجل من فاتورة بيع أو مشتريات، والمؤكد بس هو اللي بيحرّك المخزون."}</p>
+        ${filtered ? `<button class="eb-link" id="eb-reset">إعادة ضبط الفلاتر</button>` : `<button class="eb-link" id="eb-new">إنشاء مرتجع</button>`}
+      </div>`;
+      const eb = box.querySelector("#eb-new");
+      if (eb) eb.onclick = () => paintNew();
+      const er = box.querySelector("#eb-reset");
+      if (er) er.onclick = () => { store.q = ""; store.refund = "all"; store.from = ""; store.to = ""; store.tab = "all"; paintList(); };
       return;
     }
     box.innerHTML = `<div class="table-wrap"><table class="pur-table">
@@ -536,6 +555,17 @@ export async function render(el, ctx) {
             <span class="pill mute">${isSale ? "بيع" : "مشتريات"}</span>
           </div>
           <div class="muted" style="font-size:11.5px">${fmtDate(r.date)} · فاتورة ${esc(r.invoiceNo || "—")}</div>
+        </div>
+        <div class="stepper">
+          ${[["draft", "مسودة"], ["pending", "في انتظار التأكيد"], ["confirmed", "مؤكد"]].map(([k, label], i, arr) => {
+            const order = arr.findIndex(([kk]) => kk === st);
+            const done = st === "rejected" ? (k === "draft") : i <= order;
+            const active = st !== "rejected" && i === order;
+            return `<div class="step ${done ? "done" : ""} ${active ? "on" : ""}">
+              <i>${done ? "✓" : i + 1}</i><span>${esc(label)}</span>
+            </div>${i < arr.length - 1 ? '<div class="step-line"></div>' : ""}`;
+          }).join("")}
+          ${st === "rejected" ? '<div class="step-line"></div><div class="step on bad"><i>✕</i><span>مرفوض</span></div>' : ""}
         </div>
         <div class="ret-doc-meta">
           <div><span>${isSale ? "العميل" : "المورد"}</span><b>${esc(r.partnerName || "—")}</b></div>
