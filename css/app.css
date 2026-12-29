@@ -938,3 +938,26 @@ tbody tr.mark{background:var(--warn-bg)}
 
 @media (max-width:1180px){.stock-page .stats{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.stock-page .stats{grid-template-columns:1fr}.stock-page .sel{min-width:0;flex:1}.stock-page .filters{gap:8px}}
+
+/* ============================================================
+   السكرول بار: رفيع جداً وشبه مخفي — بيبان بس لما تقف عليه
+   ============================================================ */
+*{scrollbar-width:thin;scrollbar-color:transparent transparent}
+*:hover{scrollbar-color:rgba(9,37,27,.20) transparent}
+.sidebar:hover,.sidebar .nav:hover,.sidebar *:hover{scrollbar-color:rgba(255,255,255,.28) transparent}
+
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;
+  border:1px solid transparent;background-clip:content-box;transition:background .2s}
+:hover::-webkit-scrollbar-thumb{background:rgba(9,37,27,.16);background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(9,37,27,.30);background-clip:content-box}
+::-webkit-scrollbar-corner{background:transparent}
+
+/* القائمة الجانبية: شريط فاتح على الغامق */
+.sidebar::-webkit-scrollbar{width:6px}
+.sidebar:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);background-clip:content-box}
+.sidebar::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.38);background-clip:content-box}
+
+/* الجداول: نفس الشكل الرقيق */
+.table-wrap::-webkit-scrollbar{height:6px}
