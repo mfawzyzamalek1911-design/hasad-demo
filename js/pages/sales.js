@@ -890,7 +890,7 @@ export async function render(el, ctx) {
         return `<tr class="pur-row ${isSel ? "on" : ""} ${x.status === "cancelled" ? "can" : ""}" data-open="${x.id}">
           <td class="pur-ck"><input type="checkbox" data-ck="${x.id}" ${isSel ? "checked" : ""}></td>
           <td class="pur-doc"><b>${esc(x.invoiceNo)}</b><small>${esc(x.createdByName || "—")}</small></td>
-          <td class="pur-doc"><b>${fmtDate(x.date)}</b><small>${when || "—"}</small></td>
+          <td><div class="cell-when"><b>${fmtDate(x.date)}</b><small>${when || "—"}</small></div></td>
           <td class="pur-sup"><b>${esc(x.customerName || "عميل نقدي")}</b><small>${esc(PAY_LABEL[x.paymentType] || "نقدي")}</small></td>
           <td class="pur-amt"><b>${money(x.netPiastres)}</b><small>منها ض.ق.م ${money(x.vatPiastres || 0)}</small></td>
           <td class="pur-num paid">${money(x.paidPiastres)}</td>

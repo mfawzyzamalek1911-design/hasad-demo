@@ -4,7 +4,9 @@
 // ============================================================
 
 import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js";
-import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate } from "../util.js";
+import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate, fmtDateTime } from "../util.js";
+
+const timeOf = (ts) => { const v = ts ? fmtDateTime(ts) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; };
 import {
   valueOfWeight as valOfWeight, adjustStock, resetWarehouseStock, updateItemSalePrice,
   kiloPrice, avgCostOf, stockValueOf,
@@ -410,7 +412,7 @@ export async function render(el, ctx) {
             ? `<b>${qtyInUnit(grams, u).toFixed(2)}</b> <small class="unit">${esc(u.name)}</small><small class="kgsub">${kg(grams)} كجم</small>`
             : "—";
           return `<tr>
-            <td class="num" style="text-align:right;width:100px">${fmtDate(mv.date)}</td>
+            <td style="width:120px"><div class="cell-when"><b>${fmtDate(mv.date)}</b><small>${timeOf(mv.createdAt)}</small></div></td>
             <td style="width:90px"><span class="pill ${isIn ? "ok" : isAdj ? "warn" : "mute"}">${isIn ? "داخل" : isAdj ? "تسوية" : "خارج"}</span></td>
             <td>${esc(mv.note || "")}</td>
             <td class="code" style="width:90px">${esc(mv.refNo || "—")}</td>

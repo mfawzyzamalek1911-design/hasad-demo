@@ -23,11 +23,11 @@ export async function render(el, ctx) {
         <h1>الخزنة <span class="sub">كل قرش داخل أو خارج مسجّل هنا</span></h1>
       </div>
       <div class="head-actions">
-        <button class="btn" id="add-in">إيداع</button>
-        <button class="btn" id="add-out">صرف</button>
+        <button class="btn-dep" id="add-in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg> إيداع</button>
+        <button class="btn-wd" id="add-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg> صرف</button>
       </div>
     </div>
-    <div class="stats" id="stats"></div>
+    <div class="cash-stats" id="stats"></div>
     <div class="card">
       <div class="card-head">
         <div class="card-title">حركة الخزنة <span class="count" id="mv-count">0</span></div>
@@ -59,20 +59,22 @@ export async function render(el, ctx) {
     const outMonth = active.filter((m) => (m.date || "").startsWith(month) && m.direction === "out").reduce((s, m) => s + Number(m.amountPiastres || 0), 0);
 
     el.querySelector("#stats").innerHTML = `
-      <div class="card stat"><div class="si g">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg></div>
-        <div><div class="k">رصيد الخزنة</div><div class="v">${money(store.balance)} <small>ج.م</small></div></div></div>
-      <div class="card stat"><div class="si b">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M6 11l6 6 6-6"/></svg></div>
-        <div><div class="k">وارد النهاردة</div><div class="v">${money(inToday)}</div>
-        <div class="trend">الشهر: ${money(inMonth)}</div></div></div>
-      <div class="card stat"><div class="si y">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5M6 13l6-6 6 6"/></svg></div>
-        <div><div class="k">منصرف النهاردة</div><div class="v">${money(outToday)}</div>
-        <div class="trend" style="color:var(--amber)">الشهر: ${money(outMonth)}</div></div></div>
-      <div class="card stat"><div class="si p">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
-        <div><div class="k">صافي حركة النهاردة</div><div class="v">${money(inToday - outToday)}</div></div></div>`;
+      <div class="cash-stat big">
+        <div class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/></svg></div>
+        <div><div class="k">رصيد الخزنة</div><div class="v">${money(store.balance)} <small style="font-size:12px;font-weight:600;color:var(--ink-3)">ج.م</small></div></div>
+      </div>
+      <div class="cash-stat in">
+        <div class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>
+        <div><div class="k">وارد النهاردة</div><div class="v">${money(inToday)}</div><div class="sub">الشهر: ${money(inMonth)}</div></div>
+      </div>
+      <div class="cash-stat out">
+        <div class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+        <div><div class="k">منصرف النهاردة</div><div class="v">${money(outToday)}</div><div class="sub">الشهر: ${money(outMonth)}</div></div>
+      </div>
+      <div class="cash-stat net">
+        <div class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+        <div><div class="k">صافي حركة النهاردة</div><div class="v">${money(inToday - outToday)}</div></div>
+      </div>`;
   }
 
   function paintList() {
@@ -85,28 +87,40 @@ export async function render(el, ctx) {
     box.innerHTML = `
       <div class="table-wrap"><table>
         <thead><tr>
-          <th style="width:110px">التاريخ</th>
-          <th style="width:100px">النوع</th>
+          <th style="width:120px">التاريخ</th>
+          <th style="width:130px">النوع</th>
           <th>البيان</th>
-          <th style="width:90px">المستند</th>
-          <th style="width:120px">وارد</th>
-          <th style="width:120px">منصرف</th>
-          <th style="width:130px">بواسطة</th>
-          <th style="width:90px"></th>
+          <th style="width:100px">المستند</th>
+          <th style="width:150px">الوارد</th>
+          <th style="width:150px">المنصرف</th>
+          <th style="width:120px">بواسطة</th>
+          <th style="width:80px"></th>
         </tr></thead>
         <tbody>
-          ${store.movements.map((m, i) => `<tr class="${i % 2 ? "alt" : ""}">
-            <td class="num" style="text-align:right">${fmtDate(m.date)}${m.status === "cancelled" ? ' <span class="pill bad">ملغي</span>' : ""}</td>
-            <td><span class="pill ${m.kind === "manual" ? "info" : "mute"}">${KIND_LABEL[m.kind] || m.kind}</span></td>
+          ${store.movements.map((m) => {
+            const isIn = m.direction === "in";
+            const cancelled = m.status === "cancelled";
+            const when = m.createdAt ? fmtDateTime(m.createdAt) : "";
+            const time = when ? when.split(" ").slice(1).join(" ") : "";
+            return `<tr>
+            <td><div class="cell-when"><b>${fmtDate(m.date)}</b><small>${time || "—"}</small></div></td>
+            <td><div class="mv-kind">
+              <span class="mv-badge ${cancelled ? "cancelled" : isIn ? "in" : "out"}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  ${isIn ? '<path d="M12 5v14M6 13l6 6 6-6"/>' : '<path d="M12 19V5M6 11l6-6 6 6"/>'}
+                </svg>
+              </span>
+              <span class="mv-lbl">${KIND_LABEL[m.kind] || m.kind}<small>${isIn ? "داخل" : "خارج"}</small></span>
+            </div></td>
             <td>${esc(m.note || "—")}</td>
             <td class="code">${esc(m.refNo || "—")}</td>
-            <td class="num" style="color:var(--accent-dk);font-weight:700">${m.direction === "in" ? money(m.amountPiastres) : "—"}</td>
-            <td class="num" style="color:var(--red);font-weight:700">${m.direction === "out" ? money(m.amountPiastres) : "—"}</td>
+            <td>${isIn ? `<span class="mv-amt in">${money(m.amountPiastres)}<small>وارد</small></span>` : '<span class="muted">—</span>'}</td>
+            <td>${!isIn ? `<span class="mv-amt out">${money(m.amountPiastres)}<small>منصرف</small></span>` : '<span class="muted">—</span>'}</td>
             <td class="muted">${esc(m.createdByName || "—")}</td>
-            <td>${m.kind === "manual" && m.status !== "cancelled"
+            <td>${m.kind === "manual" && !cancelled
               ? `<button class="mini" data-cancel="${m.id}">إلغاء</button>`
-              : m.status === "cancelled" ? '<span class="pill bad">ملغي</span>' : ""}</td>
-          </tr>`).join("")}
+              : cancelled ? '<span class="pill bad">ملغي</span>' : ""}</td>
+          </tr>`; }).join("")}
         </tbody>
       </table></div>`;
 

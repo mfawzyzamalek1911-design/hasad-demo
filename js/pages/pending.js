@@ -108,7 +108,7 @@ export async function render(el, ctx) {
             return `<tr class="pur-row" data-row="${d.id}">
               <td class="pur-sup"><b>${esc(party)}</b><small>${esc(KIND_LABEL[d.kind] || "")} · ${esc(pay)}</small></td>
               <td class="pur-by">${esc(h.warehouseName || "—")}</td>
-              <td class="pur-num">${fmtDate(h.date)}</td>
+              <td><div class="cell-when"><b>${fmtDate(h.date)}</b><small>${(() => { const v = d.parkedAt ? fmtDateTime(d.parkedAt) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; })()}</small></div></td>
               <td class="pur-num">${num((d.lines || []).length)}</td>
               <td class="pur-amt"><b>${money((d.totals && d.totals.net) || 0)}</b><small>ج.م</small></td>
               <td class="pur-doc"><b style="font-weight:600;font-size:11.5px">${fmtDateTime(d.parkedAt)}</b><small>${esc(d.parkedByName || "")}</small></td>

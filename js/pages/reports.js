@@ -8,7 +8,7 @@ import {
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit
 } from "../db.js";
 import {
-  esc, money, kg, num, fmtDate, todayISO, firstOfMonthISO, emptyState, toast, toastError
+  esc, money, kg, num, fmtDate, fmtDateTime, todayISO, firstOfMonthISO, emptyState, toast, toastError
 } from "../util.js";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
@@ -117,7 +117,7 @@ export async function render(el, ctx) {
             <th style="width:90px">الدفع</th>${admin ? '<th style="width:110px">ربح تقديري</th>' : ""}</tr></thead>
           <tbody>${s.map((x, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(x.invoiceNo)}</td>
-            <td class="num" style="text-align:right">${fmtDate(x.date)}</td>
+            <td><div class="cell-when"><b>${fmtDate(x.date)}</b><small>${(() => { const v = x.createdAt ? fmtDateTime(x.createdAt) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; })()}</small></div></td>
             <td class="item-name">${esc(x.customerName || "عميل نقدي")}</td>
             <td class="total-cell">${money(x.netPiastres)}</td>
             ${sVat ? `<td class="num">${money(x.vatPiastres || 0)}</td>` : ""}
@@ -136,7 +136,7 @@ export async function render(el, ctx) {
             <th>المخزن</th><th style="width:110px">الصافي</th>${pVat ? '<th style="width:100px">الضريبة</th>' : ""}<th style="width:100px">المدفوع</th><th style="width:100px">الباقي</th></tr></thead>
           <tbody>${p.map((x, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(x.invoiceNo)}</td>
-            <td class="num" style="text-align:right">${fmtDate(x.date)}</td>
+            <td><div class="cell-when"><b>${fmtDate(x.date)}</b><small>${(() => { const v = x.createdAt ? fmtDateTime(x.createdAt) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; })()}</small></div></td>
             <td class="item-name">${esc(x.supplierName)}</td>
             <td class="muted">${esc(x.warehouseName || "—")}</td>
             <td class="total-cell">${money(x.netPiastres)}</td>

@@ -167,7 +167,7 @@ export async function render(el, ctx) {
           <td class="pur-ck"><input type="checkbox" data-rck="${r.id}" ${sel ? "checked" : ""}></td>
           <td class="pur-doc"><b>${esc(r.returnNo || "—")}</b><small>${isSale ? "بيع" : "مشتريات"} · ${esc(r.invoiceNo || "")}</small></td>
           <td><span class="spill ${STATUS_PILL[st] || "mute"}"><i></i>${esc(STATUS_LABEL[st] || st)}</span></td>
-          <td class="pur-num">${fmtDate(r.date)}</td>
+          <td><div class="cell-when"><b>${fmtDate(r.date)}</b><small>${(() => { const v = r.createdAt ? fmtDateTime(r.createdAt) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; })()}</small></div></td>
           <td><span class="spill ${refundOf(r) === "full" ? "ok" : refundOf(r) === "partial" ? "info" : "mute"}"><i></i>${esc(REFUND_LABEL[refundOf(r)])}</span></td>
           <td class="pur-amt"><b>${money(r.totalPiastres)}</b><small>${esc(r.partnerName || "—")}</small></td>
           <td><div class="pur-act">
