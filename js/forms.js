@@ -6,10 +6,10 @@
 import {
   createItem, updateItem, createPartner, updatePartner, createWarehouse,
   updateWarehouse, addPayment, kiloPrice, suggestItemCode,
-} from "./db.js?b=2026-12-29y";
+} from "./db.js?b=2026-12-29z";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg, todayISO
-} from "./util.js?b=2026-12-29y";
+} from "./util.js?b=2026-12-29z";
 
 // ---------------- صنف ----------------
 export function itemForm({ ctx, item = null, warehouses, suppliers, existingCodes = [], onSaved }) {
@@ -21,6 +21,7 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
   const m = openModal({
     title: item ? "تعديل صنف" : "إضافة صنف جديد",
     wide: true,
+    size: "product-dlg",
     body: `
       <div class="fields">
         <div class="field"><label class="lbl">كود الصنف <i>*</i></label>
@@ -44,20 +45,23 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
           <input class="input" value="شكارة" readonly></div>
         <div class="field"><label class="lbl">وزن الشكارة (كجم) <i>*</i></label>
           <input class="input mono" id="if-weight" inputmode="decimal" value="${item ? kg(item.sackWeightGrams) : ""}" placeholder="50"></div>
-        <div class="field"><label class="lbl">سعر الشراء للشكارة (ج.م) <i>*</i></label>
+        <div class="field price-buy"><label class="lbl">سعر الشراء للشكارة (ج.م) <i>*</i></label>
           <input class="input mono" id="if-sackprice" inputmode="decimal" value="${item ? money(item.sackPricePiastres) : ""}" placeholder="2400"></div>
-        <div class="field"><label class="lbl">سعر شراء الكيلو (بيتحسب لوحده)</label>
-          <input class="input mono" id="if-kiloprice" value="—" readonly></div>
-        <div class="field accent"><label class="lbl">سعر البيع للشكارة (ج.م) <i>*</i></label>
+        <div class="field price-buy calc"><label class="lbl">سعر شراء الكيلو <span class="calc-tag">محسوب</span></label>
+          <input class="input mono" id="if-kiloprice" value="—" readonly>
+          <span class="hint">سعر الشكارة ÷ وزن الشكارة</span></div>
+        <div class="field price-sell"><label class="lbl">سعر البيع للشكارة (ج.م) <i>*</i></label>
           <input class="input mono" id="if-saleprice" inputmode="decimal" value="${item && item.saleSackPricePiastres ? money(item.saleSackPricePiastres) : ""}" placeholder="2650"></div>
-        <div class="field accent"><label class="lbl">سعر بيع الكيلو (بيتحسب لوحده)</label>
-          <input class="input mono" id="if-salekiloprice" value="—" readonly></div>
+        <div class="field price-sell calc"><label class="lbl">سعر بيع الكيلو <span class="calc-tag">محسوب</span></label>
+          <input class="input mono" id="if-salekiloprice" value="—" readonly>
+          <span class="hint">هو السعر اللي بيظهر في شاشة البيع</span></div>
         <div class="field"><label class="lbl">الحد الأدنى (شكارة)</label>
           <input class="input mono" id="if-min" inputmode="numeric" value="${item ? num(item.minSacks) : "0"}"></div>
-        <div class="field"><label class="lbl">ضريبة القيمة المضافة</label>
-          <label class="check" style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding-top:6px">
+        <div class="field full tax-block"><label class="lbl">ضريبة القيمة المضافة</label>
+          <label class="check">
             <input type="checkbox" id="if-vat" ${item ? (item.vat === false ? "" : "checked") : "checked"}>
-            <span>الصنف عليه ضريبة قيمة مضافة</span>
+            <span class="check-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+            <span class="check-txt">الصنف عليه ضريبة قيمة مضافة</span>
           </label>
           <span class="hint">لو شلت العلامة، الصنف ده مبيدفعش ضريبة في البيع ولا الشراء ولا في التقارير.</span></div>
       </div>
@@ -133,25 +137,34 @@ export function partnerForm({ ctx, kind, partner = null, onSaved }) {
   const isSup = kind === "suppliers";
   const m = openModal({
     title: partner ? `تعديل ${isSup ? "مورد" : "عميل"}` : `إضافة ${isSup ? "مورد" : "عميل"}`,
+    size: "narrow",
     body: `
-      <div class="field"><label class="lbl">الاسم <i>*</i></label>
-        <input class="input" id="p-name" value="${esc(partner?.name || "")}"></div>
-      <div class="fields">
-        <div class="field"><label class="lbl">التليفون</label>
-          <input class="input mono" id="p-phone" value="${esc(partner?.phone || "")}"></div>
-        <div class="field"><label class="lbl">العنوان</label>
-          <input class="input" id="p-address" value="${esc(partner?.address || "")}"></div>
+      <div class="dlg-grid">
+        <div class="field full"><label class="lbl">الاسم <i>*</i></label>
+          <input class="input" id="p-name" value="${esc(partner?.name || "")}" placeholder="${isSup ? "اسم المورد" : "اسم العميل"}"></div>
+        <div class="field f-ico"><label class="lbl">التليفون</label>
+          <div class="fin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg>
+            <input class="input mono" id="p-phone" value="${esc(partner?.phone || "")}" placeholder="01xxxxxxxxx" dir="ltr"></div></div>
+        <div class="field f-ico"><label class="lbl">العنوان</label>
+          <div class="fin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            <input class="input" id="p-address" value="${esc(partner?.address || "")}" placeholder="العنوان بالتفصيل"></div></div>
         ${isSup ? `
-        <div class="field"><label class="lbl">السجل التجاري</label>
-          <input class="input mono" id="p-cr" value="${esc(partner?.commercialRegister || "")}" placeholder="رقم السجل التجاري"></div>
-        <div class="field"><label class="lbl">البطاقة الضريبية</label>
-          <input class="input mono" id="p-tax" value="${esc(partner?.taxCard || "")}" placeholder="رقم البطاقة الضريبية"></div>` : ""}
-      </div>
-      ${partner ? "" : `<div class="field"><label class="lbl">رصيد افتتاحي (ج.م)</label>
-        <input class="input mono" id="p-balance" inputmode="decimal" placeholder="0">
-        <span class="hint">${isSup ? "اللي علينا له قبل ما نبدأ" : "اللي عليه لنا قبل ما نبدأ"} — سيبه فاضي لو مفيش.</span></div>`}`,
+        <div class="field f-ico"><label class="lbl">السجل التجاري</label>
+          <div class="fin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>
+            <input class="input mono" id="p-cr" value="${esc(partner?.commercialRegister || "")}" placeholder="رقم السجل التجاري" dir="ltr"></div></div>
+        <div class="field f-ico"><label class="lbl">البطاقة الضريبية</label>
+          <div class="fin">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h4M7 14h7"/></svg>
+            <input class="input mono" id="p-tax" value="${esc(partner?.taxCard || "")}" placeholder="رقم البطاقة الضريبية" dir="ltr"></div></div>` : ""}
+        ${partner ? "" : `<div class="field full"><label class="lbl">رصيد افتتاحي (ج.م)</label>
+          <input class="input mono" id="p-balance" inputmode="decimal" placeholder="0">
+          <span class="hint">${isSup ? "اللي علينا له قبل ما نبدأ" : "اللي عليه لنا قبل ما نبدأ"} — سيبه فاضي لو مفيش.</span></div>`}
+      </div>`,
     footer: `<button class="btn" data-close>إلغاء</button>
-             <button class="btn primary" id="p-save">حفظ</button>`
+             <button class="btn primary" id="p-save">${partner ? "حفظ التعديل" : (isSup ? "إضافة المورد" : "إضافة العميل")}</button>`
   });
   m.foot.querySelector("#p-save").onclick = async () => {
     const name = m.body.querySelector("#p-name").value.trim();

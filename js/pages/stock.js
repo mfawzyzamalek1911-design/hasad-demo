@@ -3,18 +3,18 @@
 // الرصيد بيتغيّر بس من المشتريات والبيع، مش بيتعدل بإيد.
 // ============================================================
 
-import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js?b=2026-12-29y";
-import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate, fmtDateTime } from "../util.js?b=2026-12-29y";
+import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js?b=2026-12-29z";
+import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate, fmtDateTime } from "../util.js?b=2026-12-29z";
 
 const timeOf = (ts) => { const v = ts ? fmtDateTime(ts) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; };
 import {
   valueOfWeight as valOfWeight, adjustStock, resetWarehouseStock, updateItemSalePrice,
   kiloPrice, avgCostOf, stockValueOf,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, qtyLabel, unitPriceOf
-} from "../db.js?b=2026-12-29y";
-import { loadWarehouses, loadPartners } from "../lookups.js?b=2026-12-29y";
-import { itemForm } from "../forms.js?b=2026-12-29y";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29y";
+} from "../db.js?b=2026-12-29z";
+import { loadWarehouses, loadPartners } from "../lookups.js?b=2026-12-29z";
+import { itemForm } from "../forms.js?b=2026-12-29z";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29z";
 
 export async function render(el, ctx) {
   const store = { items: [], stock: {}, warehouses: [] };
@@ -48,6 +48,10 @@ export async function render(el, ctx) {
       <button class="pur-reset" id="f-reset" title="إعادة ضبط الفلاتر">${I.reset}</button>
     </div>
     <div class="pur-card">
+      <div class="pur-cardhead">
+        <div class="pur-cardtitle">أرصدة الأصناف <span class="pur-count" id="st-count">0</span></div>
+        <div class="pur-cardhint">اضغط على أي صف تفتح كارت الصنف</div>
+      </div>
       <div class="pur-bar" id="st-bar"></div>
       <div id="table-box"></div>
       <div class="pur-foot" id="st-foot"></div>
@@ -193,7 +197,7 @@ export async function render(el, ctx) {
               <td class="pur-by" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
               <td class="pur-amt"><b>${qty.toFixed(2)} ${esc(du.name)}</b><small>${second}</small></td>
               <td class="pur-amt"><b>${money(Math.round(avg * Number(r.sackWeightGrams || 0) / 1000))}</b><small>${money(avg)} / كيلو</small></td>
-              <td class="pur-amt">${saleKilo ? `<b>${money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r))}</b><small>/ ${esc(du.name)}</small>` : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
+              <td class="pur-amt sell-cell">${saleKilo ? `<b>${money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r))}</b><small>/ ${esc(du.name)}</small>` : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
               <td class="pur-num">${money(r.value)}</td>
               <td><span class="spill ${tone}"><i></i>${esc(label)}</span></td>
               <td><div class="pur-act">
@@ -210,6 +214,8 @@ export async function render(el, ctx) {
         </tbody>
       </table></div>`;
 
+    const cnt = el.querySelector("#st-count");
+    if (cnt) cnt.textContent = num(rows.length);
     // شريط التحديد + التذييل
     const bar = el.querySelector("#st-bar");
     if (bar) {

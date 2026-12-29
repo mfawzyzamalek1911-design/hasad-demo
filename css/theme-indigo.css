@@ -1068,3 +1068,116 @@ table td.total-cell{text-align:left;font-variant-numeric:tabular-nums;font-weigh
 .info-note{font-size:11.5px;color:var(--ink-3)}
 [data-theme="dark"] .acc-av,[data-theme="dark"] .info-ico{background:#232b4a;color:#a9b4f8}
 [data-theme="dark"] .fin .input{background:var(--surface-2)!important;border-color:var(--line)!important}
+
+/* ---------- النوافذ (مشتركة) ---------- */
+.modal{width:min(620px,94vw)!important;border-radius:16px!important;
+  box-shadow:0 24px 60px -18px rgba(16,24,40,.28),0 8px 24px -12px rgba(16,24,40,.16)!important;
+  border:1px solid var(--line)!important;overflow:hidden}
+.modal.wide{width:min(900px,96vw)!important}
+.modal.narrow{width:min(500px,94vw)!important}
+.modal.product-dlg{width:min(760px,96vw)!important}
+.modal-head{padding:18px 20px 12px!important;border-bottom:1px solid var(--line)!important}
+.modal-head h3{font-size:15px!important;font-weight:800!important;color:var(--ink)!important;margin:0}
+.modal-body{padding:16px 20px 18px!important;max-height:min(66vh,640px);overflow:auto}
+.modal-foot{padding:13px 20px!important;border-top:1px solid var(--line)!important;background:var(--card)!important;
+  display:flex;gap:9px;justify-content:flex-end;position:sticky;bottom:0;z-index:2}
+
+.dlg-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px}
+.dlg-grid .field.full{grid-column:1 / -1}
+.dlg-grid .field{margin:0!important}
+.dlg-grid .lbl,.modal .lbl{font-size:11.5px!important;font-weight:700!important;color:var(--ink)!important;
+  margin-bottom:6px!important;display:block}
+.modal .input,.modal select.input,.modal .sel{height:40px!important;border-radius:10px!important;
+  border-color:var(--line)!important;font-size:12.5px;transition:border-color .12s,box-shadow .12s}
+.modal .input:focus,.modal select.input:focus,.modal .sel:focus{outline:0!important;border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px var(--accent-soft)!important}
+.modal .input::placeholder{color:var(--ink-3);opacity:.75}
+.modal .fields{gap:16px 12px!important}
+
+.field.price-buy .input{background:#F5F6FB!important;border-color:#E1E4F0!important}
+.field.price-sell .input{background:var(--cta-green-soft)!important;border-color:var(--cta-green-line)!important;
+  color:#0F6B4F!important;font-weight:800}
+.field.price-buy .lbl{color:#4A4F6B!important}
+.field.price-sell .lbl{color:#0F6B4F!important}
+.field.calc .input{font-weight:800;background:transparent!important;border-style:dashed!important}
+.field.price-sell.calc .input{background:transparent!important;color:#0F6B4F!important}
+.calc-tag{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:700;
+  background:var(--accent-soft);color:var(--accent-dk);vertical-align:middle}
+.field.calc .hint{font-size:10.5px!important;color:var(--ink-3);margin-top:4px;display:block}
+
+.tax-block{grid-column:1 / -1;margin-top:2px!important;padding:12px 13px;border:1px solid var(--line);
+  border-radius:12px;background:var(--surface-2)}
+.tax-block .lbl{margin-bottom:8px!important}
+.modal .check{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ink)}
+.modal .check input{position:absolute;opacity:0;width:0;height:0}
+.modal .check-box{width:19px;height:19px;flex:0 0 19px;border-radius:6px;border:1.5px solid var(--line);
+  background:var(--card);display:grid;place-items:center;color:#fff;transition:background .12s,border-color .12s}
+.modal .check-box svg{width:12px;height:12px;opacity:0;transition:opacity .12s}
+.modal .check input:checked + .check-box{background:var(--accent);border-color:var(--accent)}
+.modal .check input:checked + .check-box svg{opacity:1}
+.modal .check input:focus-visible + .check-box{outline:2px solid var(--accent);outline-offset:2px}
+.tax-block .hint{font-size:10.5px!important;color:var(--ink-3);margin-top:7px;display:block;line-height:1.8}
+
+.wh-list{display:flex;flex-direction:column;padding:6px 14px 12px}
+.wh-row{display:flex;align-items:center;gap:11px;padding:11px 6px;border-bottom:1px solid var(--line);border-radius:8px;
+  transition:background .12s}
+.wh-row:last-child{border-bottom:0}
+.wh-row:hover{background:var(--surface-2)}
+.wh-ico{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent-dk)}
+.wh-ico svg{width:17px;height:17px}
+.wh-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wh-txt b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.wh-txt small{font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-theme="dark"] .wh-ico{background:#232b4a;color:#a9b4f8}
+[data-theme="dark"] .field.price-buy .input{background:#1b2138!important;border-color:#2c3454!important}
+[data-theme="dark"] .field.price-buy .lbl{color:#cfd6e6!important}
+[data-theme="dark"] .field.price-sell .input{background:#123028!important;border-color:#1E4D3E!important;color:#8FE3C2!important}
+[data-theme="dark"] .field.price-sell .lbl{color:#8FE3C2!important}
+
+/* ---------- صفحة المخزون ---------- */
+.stock-page .pur-kpis{gap:12px!important}
+.stock-page .pur-kpi{padding:14px 15px!important;border-radius:14px!important;border:1px solid var(--line)!important;
+  transition:transform .12s,box-shadow .12s,border-color .12s}
+.stock-page .pur-kpi:hover{transform:translateY(-1px);box-shadow:0 8px 20px -12px rgba(16,24,40,.28);border-color:#d9deee!important}
+.stock-page .pur-kpi .kicon{width:34px!important;height:34px!important;border-radius:10px!important;display:grid;place-items:center}
+.stock-page .pur-kpi .kicon svg{width:17px!important;height:17px!important}
+.stock-page .pur-kpi .klabel{font-size:11.5px!important;font-weight:700!important;color:var(--ink-2)!important;margin-top:9px!important}
+.stock-page .pur-kpi .kval{font-size:26px!important;font-weight:800!important;letter-spacing:-.3px;color:var(--ink)!important;margin-top:3px!important}
+.stock-page .pur-kpi .ksub{font-size:10.5px!important;color:var(--ink-3)!important;margin-top:2px!important}
+/* تحذير تحت الحد الأدنى — برتقالي */
+.stock-page .pur-kpi.b .kicon{background:#FDF1E0!important;color:#B26A00!important}
+.stock-page .pur-kpi.b .kval{color:#B26A00!important}
+.stock-page .pur-kpi.b{border-color:#F3DFC2!important;background:#FFFBF4!important}
+[data-theme="dark"] .stock-page .pur-kpi.b{background:#2a2118!important;border-color:#4a3823!important}
+[data-theme="dark"] .stock-page .pur-kpi.b .kval{color:#F0B25A!important}
+[data-theme="dark"] .stock-page .pur-kpi.b .kicon{background:#3a2c1a!important;color:#F0B25A!important}
+
+/* شريط البحث والفلاتر */
+.stock-page .pur-filters{gap:12px!important;align-items:flex-end!important}
+.stock-page .pur-in{height:38px!important;border-radius:10px!important;border:1px solid var(--line)!important;background:var(--card)!important}
+.stock-page .pur-in:focus-within{border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-soft)!important}
+.stock-page .pur-in input{font-size:12.5px}
+.stock-page .pur-sel{height:38px!important;border-radius:10px!important;border-color:var(--line)!important;font-size:12.5px}
+.stock-page .pur-sel:focus{outline:0!important;border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-soft)!important}
+.stock-page .pur-reset{height:38px!important;width:38px!important;border-radius:10px!important}
+
+/* عنوان الجدول */
+.pur-cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px 11px;border-bottom:1px solid var(--line)}
+.pur-cardtitle{font-size:13.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:7px}
+.pur-count{font-size:10.5px;font-weight:700;color:var(--ink-3);background:var(--surface-2);
+  border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.pur-cardhint{font-size:10.5px;color:var(--ink-3)}
+
+/* جدول الأصناف */
+.stock-page .pur-table tbody tr{transition:background .1s}
+.stock-page .pur-table tbody tr:hover{background:var(--surface-2)!important}
+.stock-page .pur-sup b{font-size:12.8px!important;font-weight:800!important;color:var(--ink)!important}
+.stock-page .pur-sup small{font-family:ui-monospace,Menlo,monospace!important;font-size:10.5px!important;color:var(--ink-3)!important}
+.stock-page .pur-amt b{font-variant-numeric:tabular-nums}
+.stock-page .sell-cell b{color:#0F6B4F!important;font-weight:800}
+.stock-page .sell-cell small{color:#5C8A78!important}
+[data-theme="dark"] .stock-page .sell-cell b{color:#8FE3C2!important}
+.stock-page .pur-act{gap:5px!important;justify-content:flex-end}
+.stock-page .pur-ibtn,.stock-page .pur-view{height:30px!important;border-radius:999px!important}
+.stock-page .pur-view{padding:0 11px!important;font-size:11px!important;font-weight:700}

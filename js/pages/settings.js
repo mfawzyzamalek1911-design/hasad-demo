@@ -3,9 +3,9 @@
 // وطريقة إضافة مستخدم جديد من شاشة المستخدمين.
 // ============================================================
 
-import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js?b=2026-12-29y";
-import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js?b=2026-12-29y";
-import { warehouseForm } from "../forms.js?b=2026-12-29y";
+import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js?b=2026-12-29z";
+import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js?b=2026-12-29z";
+import { warehouseForm } from "../forms.js?b=2026-12-29z";
 
 export async function render(el, ctx) {
   const admin = isAdmin(ctx.profile);
@@ -200,14 +200,15 @@ export async function render(el, ctx) {
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     el.querySelector("#wh-count").textContent = list.length;
     el.querySelector("#wh-box").innerHTML = list.length ? `
-      <div class="table-wrap"><table>
-        <thead><tr><th>اسم المخزن</th><th>ملاحظات</th><th style="width:110px">إجراءات</th></tr></thead>
-        <tbody>${list.map((w, i) => `<tr class="${i % 2 ? "alt" : ""}">
-          <td class="item-name">${esc(w.name)}</td>
-          <td class="muted">${esc(w.note || "—")}</td>
-          <td><button class="mini" data-wh="${w.id}">تعديل</button></td>
-        </tr>`).join("")}</tbody>
-      </table></div>` : emptyState("مفيش مخازن", "أضف مخزن أول واحد.");
+      <div class="wh-list">
+        ${list.map((w) => `<div class="wh-row">
+          <span class="wh-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16M6 10V6h12v4M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/></svg></span>
+          <div class="wh-txt"><b>${esc(w.name)}</b><small>${esc(w.note || "بدون ملاحظات")}</small></div>
+          <span class="spill ok"><i></i>مفعّل</span>
+          <button class="u-btn" data-wh="${w.id}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg> تعديل</button>
+        </div>`).join("")}
+      </div>` : emptyState("مفيش مخازن", "أضف مخزن أول واحد.");
     el.querySelectorAll("[data-wh]").forEach((b) => {
       b.onclick = () => warehouseForm({ ctx, warehouse: list.find((x) => x.id === b.dataset.wh), onSaved: () => {} });
     });

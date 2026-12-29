@@ -8,13 +8,13 @@ import {
   createSale, valueOfWeight, isAdmin, cancelSale,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js?b=2026-12-29y";
+} from "../db.js?b=2026-12-29z";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
-} from "../util.js?b=2026-12-29y";
-import { printDialog } from "../print.js?b=2026-12-29y";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29y";
+} from "../util.js?b=2026-12-29z";
+import { printDialog } from "../print.js?b=2026-12-29z";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29z";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
