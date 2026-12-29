@@ -940,9 +940,9 @@ table td.total-cell{text-align:left;font-variant-numeric:tabular-nums;font-weigh
 @media(max-width:1000px){.rep-layout{grid-template-columns:1fr}.rep-opts{position:static}}
 
 /* تظبيط حقول التاريخ وزر التقرير */
-.date-wrap .date-ico{display:none!important}
-.date-wrap .input{padding-inline-start:12px!important;padding-inline-end:34px!important}
-.date-wrap input[type="date"]::-webkit-calendar-picker-indicator{opacity:1!important;position:static!important;width:auto!important;height:auto!important}
+.date-wrap .date-ico{display:block!important;inset-inline-start:auto!important;inset-inline-end:11px!important}
+.date-wrap .input{padding-inline-start:12px!important;padding-inline-end:36px!important}
+.date-wrap input[type="date"]::-webkit-calendar-picker-indicator{opacity:0!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;cursor:pointer}
 .btn-run{white-space:nowrap}
 .rep-opts .btn-run{padding:0 14px}
 .rep-layout .stats{grid-template-columns:1fr 1fr;gap:11px}
@@ -968,3 +968,5 @@ table td.total-cell{text-align:left;font-variant-numeric:tabular-nums;font-weigh
 .u-btn.on:hover{background:var(--money-in-soft);border-color:var(--money-in)}
 [data-theme="dark"] .u-av{background:#232b4a;color:#a9b4f8}
 [data-theme="dark"] .u-btn{background:#1b2138;border-color:#2c3454;color:#cfd6e6}
+.btn-run span{white-space:nowrap}
+.btn-run svg{flex:0 0 auto}

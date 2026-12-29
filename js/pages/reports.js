@@ -50,7 +50,7 @@ export async function render(el, ctx) {
             </div></div>
           <button class="btn-run" id="run">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19h-2"/></svg>
-            عرض التقرير
+            <span>عرض التقرير</span>
           </button>
         </div>
       </div>
