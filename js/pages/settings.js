@@ -3,14 +3,17 @@
 // وطريقة إضافة مستخدم جديد من شاشة المستخدمين.
 // ============================================================
 
-import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js";
-import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js";
-import { warehouseForm } from "../forms.js";
+import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js?b=2026-12-29y";
+import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js?b=2026-12-29y";
+import { warehouseForm } from "../forms.js?b=2026-12-29y";
 
 export async function render(el, ctx) {
   const admin = isAdmin(ctx.profile);
   const unsubs = [];
 
+  const me = ctx.profile || {};
+  const roleName = admin ? "مدير النظام" : "مستخدم";
+  const ini = String(me.name || me.email || "؟").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("");
   el.innerHTML = `
     <div class="page-head">
       <div>
@@ -18,62 +21,82 @@ export async function render(el, ctx) {
         <h1>الإعدادات <span class="sub">بيانات المحل والمخازن والنسخة الاحتياطية</span></h1>
       </div>
     </div>
-    <div class="card">
-      <div class="card-head"><div class="card-title">حسابك</div></div>
-      <div class="card-body">
-        <dl class="dl">
-          <div><dt>الاسم</dt><dd>${esc(ctx.profile.name || "—")}</dd></div>
-          <div><dt>البريد</dt><dd class="code">${esc(ctx.profile.email || "—")}</dd></div>
-          <div><dt>الصلاحية</dt><dd>${admin ? "مدير النظام (كل الصفحات)" : "مستخدم (بدون الأرباح وإدارة المستخدمين)"}</dd></div>
-        </dl>
+
+    <div class="card acc-card">
+      <div class="acc-top">
+        <div class="acc-av">${esc(ini)}</div>
+        <div class="acc-id">
+          <b>${esc(me.name || "—")}</b>
+          <span class="acc-mail">${esc(me.email || "—")}</span>
+        </div>
+        <span class="pill ${admin ? "" : "mute"}">${roleName}</span>
+      </div>
+      <div class="acc-rows">
+        <div class="acc-row"><span class="acc-k">الاسم</span><span class="acc-v">${esc(me.name || "—")}</span></div>
+        <div class="acc-row"><span class="acc-k">البريد</span><span class="acc-v code">${esc(me.email || "—")}</span></div>
+        <div class="acc-row"><span class="acc-k">الصلاحية</span><span class="acc-v">${admin ? "مدير النظام (كل الصفحات)" : "مستخدم (بدون الأرباح وإدارة المستخدمين)"}</span></div>
       </div>
     </div>
+
     <div class="card">
       <div class="card-head"><div class="card-title">المخازن <span class="count" id="wh-count">0</span></div>
-        <button class="mini" id="add-wh">إضافة مخزن</button></div>
+        <button class="u-btn" id="add-wh">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg> إضافة مخزن</button></div>
       <div id="wh-box"></div>
     </div>
+
     <div class="card">
-      <div class="card-head"><div class="card-title">بيانات المحل (تظهر في الفاتورة المطبوعة)</div></div>
+      <div class="card-head"><div class="card-title">بيانات المحل <span class="sub2">تظهر في الفاتورة المطبوعة</span></div></div>
       <div class="card-body">
         <div class="fields">
-          <div class="field"><label class="lbl">اسم المحل</label>
-            <input class="input" id="shop-name" placeholder="محل حصاد للمستلزمات الزراعية"></div>
-          <div class="field"><label class="lbl">التليفون</label>
-            <input class="input mono" id="shop-phone" placeholder="01000000000"></div>
-          <div class="field" style="grid-column:span 2"><label class="lbl">العنوان</label>
-            <input class="input" id="shop-address" placeholder="العنوان بالتفصيل"></div>
-          <div class="field"><label class="lbl">ضريبة القيمة المضافة (%)</label>
-            <input class="input mono" id="vat-rate" inputmode="decimal" value="14" placeholder="14">
+          <div class="field f-ico"><label class="lbl">اسم المحل</label>
+            <div class="fin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16M6 10V6h12v4M5 10v9h14v-9"/></svg>
+              <input class="input" id="shop-name" placeholder="محل حصاد للمستلزمات الزراعية"></div></div>
+          <div class="field f-ico"><label class="lbl">التليفون</label>
+            <div class="fin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg>
+              <input class="input mono" id="shop-phone" placeholder="01000000000" dir="ltr"></div></div>
+          <div class="field f-ico" style="grid-column:span 2"><label class="lbl">العنوان</label>
+            <div class="fin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+              <input class="input" id="shop-address" placeholder="العنوان بالتفصيل"></div></div>
+          <div class="field f-ico"><label class="lbl">ضريبة القيمة المضافة (%)</label>
+            <div class="fin">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/></svg>
+              <input class="input mono" id="vat-rate" inputmode="decimal" value="14" placeholder="14" dir="ltr"></div>
             <span class="hint">النسبة اللي بتتحسب على الأصناف اللي عليها ضريبة. الأساس 14% وتقدر تعدّلها.</span></div>
         </div>
-        <div style="margin-top:10px"><button class="btn primary" id="shop-save">حفظ بيانات المحل</button></div>
+        <div class="save-bar"><button class="btn primary" id="shop-save">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg> حفظ بيانات المحل</button></div>
       </div>
     </div>
+
     <div class="card">
       <div class="card-head"><div class="card-title">بيانات الجهاز</div></div>
-      <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
-        البيانات اللي بتسجلها محفوظة على الجهاز ده. تصديرها شغال عادي،
-        وتقدر تصفّرها وتبدأ من الأول في أي وقت.
-        <div style="margin-top:10px"><button class="btn danger" id="reset-trial">تصفير البيانات</button></div>
+      <div class="card-body info-card">
+        <span class="info-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/></svg></span>
+        <p>البيانات اللي بتسجلها محفوظة على الجهاز ده. تصديرها شغال عادي، وتقدر تصفّرها وتبدأ من الأول في أي وقت.</p>
+        <button class="btn danger" id="reset-trial">تصفير البيانات</button>
       </div>
     </div>
+
     ${admin ? `
     <div class="card">
       <div class="card-head"><div class="card-title">نسخة من البيانات (تصدير)</div></div>
-      <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
-        بينزّل ملف JSON فيه كل حاجة في النظام: المخازن، الموردين، العملاء، الأصناف، الأرصدة،
-        فواتير المشتريات والبيع بسطورها، السيريالات، الدفعات، حركة الخزنة، الجرد وحركات الأصناف.
-        <div style="margin-top:10px"><button class="btn primary" id="export-btn">تصدير كل البيانات</button>
-        <span id="export-status" style="font-size:11.5px;color:var(--ink-3);margin-right:8px"></span></div>
+      <div class="card-body info-card">
+        <span class="info-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+        <p>بينزّل ملف JSON فيه كل حاجة في النظام: المخازن، الموردين، العملاء، الأصناف، الأرصدة، فواتير المشتريات والبيع بسطورها، السيريالات، الدفعات، حركة الخزنة، الجرد وحركات الأصناف.</p>
+        <div class="info-acts"><button class="btn primary" id="export-btn">تصدير كل البيانات</button>
+          <span id="export-status" class="info-note"></span></div>
       </div>
     </div>
     <div class="card">
       <div class="card-head"><div class="card-title">المستخدمين والصلاحيات</div></div>
-      <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
-        إضافة الموظفين وتغيير صلاحياتهم أو إيقاف حساب حد بقت من صفحة <b>المستخدمين</b>:
-        تضيفه ببريده مرة واحدة، وتختار صلاحيته (مدير / كاشير / أمين مخزن).
-        <div style="margin-top:10px"><button class="btn primary" id="go-users">فتح صفحة المستخدمين</button></div>
+      <div class="card-body info-card">
+        <span class="info-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 8h4M19 6v4"/></svg></span>
+        <p>إضافة الموظفين وتغيير صلاحياتهم أو إيقاف حساب حد بقت من صفحة <b>المستخدمين</b>: تضيفه ببريده مرة واحدة، وتختار صلاحيته (مدير / كاشير / أمين مخزن).</p>
+        <button class="btn primary" id="go-users">فتح صفحة المستخدمين</button>
       </div>
     </div>` : ""}`;
 

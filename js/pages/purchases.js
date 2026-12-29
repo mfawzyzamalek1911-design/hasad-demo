@@ -9,14 +9,14 @@ import {
   receivePurchase, kiloPrice, cancelPurchase,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js";
+} from "../db.js?b=2026-12-29y";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary, confirmBox
-} from "../util.js";
-import { partnerForm } from "../forms.js";
-import { printDialog } from "../print.js";
-import { nav, dots, bindMenus, I } from "../listui.js";
+} from "../util.js?b=2026-12-29y";
+import { partnerForm } from "../forms.js?b=2026-12-29y";
+import { printDialog } from "../print.js?b=2026-12-29y";
+import { nav, dots, bindMenus, I } from "../listui.js?b=2026-12-29y";
 
 const PAY_LABEL = { credit: "آجل", cash: "نقدي", partial: "دفعة" };
 

@@ -6,22 +6,22 @@ import {
   db, COL, auth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, doc, getDoc, setDoc, updateDoc, serverTimestamp,
   createUserWithEmailAndPassword
-} from "./db.js";
-import { toast, toastError, esc, initials, decorateButtons } from "./util.js";
-import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js";
+} from "./db.js?b=2026-12-29y";
+import { toast, toastError, esc, initials, decorateButtons } from "./util.js?b=2026-12-29y";
+import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js?b=2026-12-29y";
 
-import * as home from "./pages/home.js";
-import * as purchases from "./pages/purchases.js";
-import * as stock from "./pages/stock.js";
-import * as sales from "./pages/sales.js";
-import * as returns from "./pages/returns.js";
-import * as pending from "./pages/pending.js";
-import * as partners from "./pages/partners.js";
-import * as cash from "./pages/cash.js";
-import * as reports from "./pages/reports.js";
-import * as settings from "./pages/settings.js";
-import * as users from "./pages/users.js";
-import * as roles from "./pages/roles.js";
+import * as home from "./pages/home.js?b=2026-12-29y";
+import * as purchases from "./pages/purchases.js?b=2026-12-29y";
+import * as stock from "./pages/stock.js?b=2026-12-29y";
+import * as sales from "./pages/sales.js?b=2026-12-29y";
+import * as returns from "./pages/returns.js?b=2026-12-29y";
+import * as pending from "./pages/pending.js?b=2026-12-29y";
+import * as partners from "./pages/partners.js?b=2026-12-29y";
+import * as cash from "./pages/cash.js?b=2026-12-29y";
+import * as reports from "./pages/reports.js?b=2026-12-29y";
+import * as settings from "./pages/settings.js?b=2026-12-29y";
+import * as users from "./pages/users.js?b=2026-12-29y";
+import * as roles from "./pages/roles.js?b=2026-12-29y";
 
 // كل صفحة في النظام: الاسم اللي في القائمة → العنوان + دالة الرسم
 const PAGES = {

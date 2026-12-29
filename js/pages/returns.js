@@ -7,13 +7,13 @@
 import {
   db, COL, collection, onSnapshot, getDocs, query, where, limit, orderBy, doc, getDoc,
   saveReturn, confirmReturn, rejectReturn, deleteReturn
-} from "../db.js";
+} from "../db.js?b=2026-12-29y";
 import {
   esc, money, kg, num, emptyState, toast, toastError, todayISO, fmtDate, fmtDateTime,
   confirmSummary, cancelReasonDialog, openModal
-} from "../util.js";
-import { printReturn } from "../print.js";
-import { head, btnPri, kpi, kpiWrap, tabs, dots, bindMenus, exportCsv, I } from "../listui.js";
+} from "../util.js?b=2026-12-29y";
+import { printReturn } from "../print.js?b=2026-12-29y";
+import { head, btnPri, kpi, kpiWrap, tabs, dots, bindMenus, exportCsv, I } from "../listui.js?b=2026-12-29y";
 
 const STATUS_LABEL = { draft: "مسودة", pending: "في انتظار التأكيد", confirmed: "مؤكد", rejected: "مرفوض" };
 const STATUS_PILL = { draft: "mute", pending: "warn", confirmed: "ok", rejected: "bad" };

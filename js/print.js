@@ -3,8 +3,8 @@
 // الفاتورة بتطلع كدوكيومنت لوحده (مفيش قائمة جانبية ولا أزرار على الورق).
 // ============================================================
 
-import { db, COL, doc, getDoc } from "./db.js";
-import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js";
+import { db, COL, doc, getDoc } from "./db.js?b=2026-12-29y";
+import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js?b=2026-12-29y";
 
 const PAY_LABEL = { credit: "آجل", cash: "نقدي", partial: "دفعة" };
 
