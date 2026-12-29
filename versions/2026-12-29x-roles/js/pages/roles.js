@@ -33,7 +33,7 @@ export async function render(el, ctx) {
         <button class="btn" id="seed-roles">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
           القوالب الجاهزة</button>
-        ${canEdit ? `<button class="btn green" id="add-role">
+        ${canEdit ? `<button class="btn primary" id="add-role">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           إضافة دور</button>` : ""}
       </div>
