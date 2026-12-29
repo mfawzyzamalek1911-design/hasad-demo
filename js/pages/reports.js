@@ -41,12 +41,10 @@ export async function render(el, ctx) {
           <div class="rep-fld"><label class="lbl">من</label>
             <div class="date-wrap">
               <input class="input mono" id="r-from" type="date" value="${firstOfMonthISO()}">
-              <svg class="date-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
             </div></div>
           <div class="rep-fld"><label class="lbl">إلى</label>
             <div class="date-wrap">
               <input class="input mono" id="r-to" type="date" value="${todayISO()}">
-              <svg class="date-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
             </div></div>
           <button class="btn-run" id="run">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19h-2"/></svg>

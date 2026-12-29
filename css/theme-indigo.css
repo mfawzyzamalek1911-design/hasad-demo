@@ -970,3 +970,8 @@ table td.total-cell{text-align:left;font-variant-numeric:tabular-nums;font-weigh
 [data-theme="dark"] .u-btn{background:#1b2138;border-color:#2c3454;color:#cfd6e6}
 .btn-run span{white-space:nowrap}
 .btn-run svg{flex:0 0 auto}
+/* الحقول بتاريخ: الأيقونة الأصلية بس */
+.date-wrap .date-ico{display:none!important}
+.date-wrap .input{padding-inline-start:12px!important}
+.date-wrap input[type="date"]::-webkit-calendar-picker-indicator{opacity:1!important;position:static!important;width:16px!important;height:16px!important;cursor:pointer}
+.rng-trigger svg{width:16px!important;height:16px!important;flex:0 0 16px}
