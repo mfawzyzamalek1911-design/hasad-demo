@@ -86,17 +86,19 @@ export async function render(el, ctx) {
     const sProfit = s.reduce((x, i) => x + Number(i.profitPiastres || 0), 0);
     const pNet = p.reduce((x, i) => x + Number(i.netPiastres || 0), 0);
     const pPaid = p.reduce((x, i) => x + Number(i.paidPiastres || 0), 0);
+    const sVat = s.reduce((x, i) => x + Number(i.vatPiastres || 0), 0);
+    const pVat = p.reduce((x, i) => x + Number(i.vatPiastres || 0), 0);
 
     body.innerHTML = `
       <div class="stats" style="margin-bottom:13px">
         <div class="card stat"><div class="si g">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.6 12.6 12 21.2l-9.2-9.2V4h8l9.8 8.6z"/></svg></div>
           <div><div class="k">مبيعات الفترة</div><div class="v">${money(sNet)} <small>ج.م</small></div>
-          <div class="trend">${num(s.length)} فاتورة · محصّل ${money(sPaid)}</div></div></div>
+          <div class="trend">${num(s.length)} فاتورة · محصّل ${money(sPaid)}${sVat ? " · ضريبة " + money(sVat) : ""}</div></div></div>
         <div class="card stat"><div class="si b">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h12v20l-3-2-2 2-2-2-2 2-3-2z"/></svg></div>
           <div><div class="k">مشتريات الفترة</div><div class="v">${money(pNet)} <small>ج.م</small></div>
-          <div class="trend">${num(p.length)} فاتورة · مدفوع ${money(pPaid)}</div></div></div>
+          <div class="trend">${num(p.length)} فاتورة · مدفوع ${money(pPaid)}${pVat ? " · ضريبة " + money(pVat) : ""}</div></div></div>
         ${admin ? `<div class="card stat"><div class="si y">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>
           <div><div class="k">أرباح تقديرية</div><div class="v">${money(sProfit)} <small>ج.م</small></div>
@@ -111,13 +113,14 @@ export async function render(el, ctx) {
         <div class="card-head"><div class="card-title">مبيعات الفترة <span class="count">${s.length}</span></div></div>
         ${s.length ? `<div class="table-wrap"><table>
           <thead><tr><th style="width:90px">الفاتورة</th><th style="width:100px">التاريخ</th><th>العميل</th>
-            <th style="width:110px">الصافي</th><th style="width:100px">المدفوع</th><th style="width:100px">الباقي</th>
+            <th style="width:110px">الصافي</th>${sVat ? '<th style="width:100px">الضريبة</th>' : ""}<th style="width:100px">المدفوع</th><th style="width:100px">الباقي</th>
             <th style="width:90px">الدفع</th>${admin ? '<th style="width:110px">ربح تقديري</th>' : ""}</tr></thead>
           <tbody>${s.map((x, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(x.invoiceNo)}</td>
             <td class="num" style="text-align:right">${fmtDate(x.date)}</td>
             <td class="item-name">${esc(x.customerName || "عميل نقدي")}</td>
             <td class="total-cell">${money(x.netPiastres)}</td>
+            ${sVat ? `<td class="num">${money(x.vatPiastres || 0)}</td>` : ""}
             <td class="num">${money(x.paidPiastres)}</td>
             <td class="num">${money(x.netPiastres - x.paidPiastres)}</td>
             <td><span class="pill mute">${PAY_LABEL[x.paymentType] || "نقدي"}</span></td>
@@ -130,13 +133,14 @@ export async function render(el, ctx) {
         <div class="card-head"><div class="card-title">مشتريات الفترة <span class="count">${p.length}</span></div></div>
         ${p.length ? `<div class="table-wrap"><table>
           <thead><tr><th style="width:90px">الفاتورة</th><th style="width:100px">التاريخ</th><th>المورد</th>
-            <th>المخزن</th><th style="width:110px">الصافي</th><th style="width:100px">المدفوع</th><th style="width:100px">الباقي</th></tr></thead>
+            <th>المخزن</th><th style="width:110px">الصافي</th>${pVat ? '<th style="width:100px">الضريبة</th>' : ""}<th style="width:100px">المدفوع</th><th style="width:100px">الباقي</th></tr></thead>
           <tbody>${p.map((x, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(x.invoiceNo)}</td>
             <td class="num" style="text-align:right">${fmtDate(x.date)}</td>
             <td class="item-name">${esc(x.supplierName)}</td>
             <td class="muted">${esc(x.warehouseName || "—")}</td>
             <td class="total-cell">${money(x.netPiastres)}</td>
+            ${pVat ? `<td class="num">${money(x.vatPiastres || 0)}</td>` : ""}
             <td class="num">${money(x.paidPiastres)}</td>
             <td class="num">${money(x.netPiastres - x.paidPiastres)}</td>
           </tr>`).join("")}</tbody>
@@ -164,13 +168,13 @@ export async function render(el, ctx) {
           <div class="tools"><b style="font-size:12.5px">القيمة: ${money(totalValue)} ج.م</b></div></div>
         ${rows.length ? `<div class="table-wrap"><table>
           <thead><tr><th style="width:100px">الكود</th><th>الصنف</th><th>المخزن</th>
-            <th style="width:130px">الرصيد</th><th style="width:100px">سعر الكيلو</th><th style="width:120px">القيمة</th></tr></thead>
+            <th style="width:130px">الرصيد</th><th style="width:120px">متوسط التكلفة</th><th style="width:120px">القيمة</th></tr></thead>
           <tbody>${rows.map((r, i) => `<tr class="${i % 2 ? "alt" : ""}">
             <td class="code">${esc(r.code)}</td>
             <td class="item-name">${esc(r.name)}</td>
             <td class="muted">${esc(r.warehouseName || "—")}</td>
             <td class="num"><b>${qtyInUnit(r.w, itemDefaultUnit(r)).toFixed(2)}</b> <small class="unit">${esc(itemDefaultUnit(r).name)}</small><small class="kgsub">${kg(r.w)} كجم</small></td>
-            <td class="num">${money(avgCostOf(r))}</td>
+            <td class="num">${money(Math.round(avgCostOf(r) * Number(r.sackWeightGrams || 0) / 1000))} <small class="unit">/ شيكارة</small><small class="kgsub">${money(avgCostOf(r))} / كيلو</small></td>
             <td class="total-cell">${money(r.value)}</td>
           </tr>`).join("")}</tbody>
         </table></div>` : emptyState("مفيش أصناف", "")}

@@ -5,7 +5,8 @@
 // ============================================================
 
 import {
-  db, COL, collection, doc, onSnapshot, query, orderBy, limit, isAdmin, stockValueOf, avgCostOf
+  db, COL, collection, doc, onSnapshot, query, orderBy, limit, isAdmin, stockValueOf, avgCostOf,
+  canSellRole, canBuyRole
 } from "../db.js";
 import { esc, money, kg, num, fmtDate, todayISO, openModal, toast } from "../util.js";
 import { loadWarehouses, loadPartners } from "../lookups.js";
@@ -20,6 +21,10 @@ export async function render(el, ctx) {
   };
   const unsubs = [];
   const today = todayISO();
+  // كل دور بيشوف اللي من صلاحيته بس — وبيتقرأ من قاعدة البيانات اللي من صلاحيته بس
+  const canSell = canSellRole(ctx.profile);
+  const canBuy = canBuyRole(ctx.profile);
+  const canTreasury = ctx.profile.role === "admin" || ctx.profile.role === "user";
 
   el.innerHTML = `
     <div class="page-head">
@@ -28,11 +33,11 @@ export async function render(el, ctx) {
         <h1 id="greeting">أهلاً</h1>
       </div>
       <div class="head-actions">
-        <button class="btn" id="go-purchase">استلام مشتريات</button>
-        <button class="btn primary" id="go-sale">
+        ${canBuy ? '<button class="btn" id="go-purchase">استلام مشتريات</button>' : ""}
+        ${canSell ? `<button class="btn primary" id="go-sale">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           بيع جديد
-        </button>
+        </button>` : ""}
       </div>
     </div>
 
@@ -44,13 +49,13 @@ export async function render(el, ctx) {
     </div>
 
     <div class="home-grid" id="main-grid">
-      <div class="card">
+      ${canTreasury ? `<div class="card">
         <div class="card-head">
           <div class="card-title">آخر الحركات <span class="count" id="mv-count">0</span></div>
           <button class="mini" id="all-cash">عرض الكل</button>
         </div>
         <div id="mv-box"></div>
-      </div>
+      </div>` : ""}
       <div style="display:flex;flex-direction:column;gap:13px">
         <div class="card">
           <div class="card-head"><div class="card-title">أصناف تحت الحد الأدنى</div>
@@ -64,25 +69,28 @@ export async function render(el, ctx) {
       </div>
     </div>`;
 
-  el.querySelector("#go-sale").onclick = () => ctx.navigate("sales");
-  el.querySelector("#go-purchase").onclick = () => ctx.navigate("purchases");
-  el.querySelector("#all-cash").onclick = () => ctx.navigate("cash");
+  const goSale = el.querySelector("#go-sale");
+  if (goSale) goSale.onclick = () => ctx.navigate("sales");
+  const goPur = el.querySelector("#go-purchase");
+  if (goPur) goPur.onclick = () => ctx.navigate("purchases");
+  const allCash = el.querySelector("#all-cash");
+  if (allCash) allCash.onclick = () => ctx.navigate("cash");
 
   // الاشتراكات المباشرة
   const subs = [
-    [collection(db, COL.sales), (s) => (store.sales = s.docs.map((d) => ({ id: d.id, ...d.data() })))],
-    [collection(db, COL.purchases), (s) => (store.purchases = s.docs.map((d) => ({ id: d.id, ...d.data() })))],
     [collection(db, COL.items), (s) => (store.items = s.docs.map((d) => ({ id: d.id, ...d.data() })))],
-    [collection(db, COL.stock), (s) => { store.stock = {}; s.docs.forEach((d) => (store.stock[d.id] = d.data())); }],
-    [collection(db, COL.suppliers), (s) => (store.suppliers = s.docs.map((d) => ({ id: d.id, ...d.data() })))],
-    [collection(db, COL.customers), (s) => (store.customers = s.docs.map((d) => ({ id: d.id, ...d.data() })))],
-    [query(collection(db, COL.cash), orderBy("createdAt", "desc"), limit(8)), (s) => (store.movements = s.docs.map((d) => ({ id: d.id, ...d.data() })))]
+    [collection(db, COL.stock), (s) => { store.stock = {}; s.docs.forEach((d) => (store.stock[d.id] = d.data())); }]
   ];
-  subs.forEach(([ref, fn]) => unsubs.push(onSnapshot(ref, (snap) => { fn(snap); paint(); })));
-  unsubs.push(onSnapshot(doc(db, COL.meta, "cashBox"), (snap) => {
+  if (canSell) subs.push([collection(db, COL.sales), (s) => (store.sales = s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  if (canBuy) subs.push([collection(db, COL.purchases), (s) => (store.purchases = s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  if (canBuy) subs.push([collection(db, COL.suppliers), (s) => (store.suppliers = s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  if (canSell) subs.push([collection(db, COL.customers), (s) => (store.customers = s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  if (canTreasury) subs.push([query(collection(db, COL.cash), orderBy("createdAt", "desc"), limit(8)), (s) => (store.movements = s.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  subs.forEach(([ref, fn]) => unsubs.push(onSnapshot(ref, (snap) => { fn(snap); paint(); }, () => {})));
+  if (canTreasury) unsubs.push(onSnapshot(doc(db, COL.meta, "cashBox"), (snap) => {
     store.balance = snap.exists() ? Number(snap.data().balancePiastres || 0) : 0;
     paint();
-  }));
+  }, () => {}));
 
   // ---------- مهام سريعة ----------
   function paintQuick() {
@@ -184,14 +192,14 @@ export async function render(el, ctx) {
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 2.5 17.4A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.6L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div>
         <div><div class="k">أصناف تحت الحد الأدنى</div><div class="v">${num(lowItems.length)}</div>
         <div class="trend" style="color:var(--amber)">محتاجة إعادة طلب</div></div></div>
-      <div class="card stat"><div class="si p">
+      ${canTreasury ? `<div class="card stat"><div class="si p">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg></div>
         <div><div class="k">رصيد الخزنة</div><div class="v">${money(store.balance)} <small>ج.م</small></div>
-        <div class="trend">قيمة المخزون ${money(stockValue)}</div></div></div>`;
+        <div class="trend">قيمة المخزون ${money(stockValue)}</div></div></div>` : ""}`;
 
-    // آخر الحركات
-    el.querySelector("#mv-count").textContent = store.movements.length;
-    el.querySelector("#mv-box").innerHTML = store.movements.length ? store.movements.map((m) => {
+    // آخر الحركات (للمدير بس)
+    if (el.querySelector("#mv-count")) el.querySelector("#mv-count").textContent = store.movements.length;
+    if (el.querySelector("#mv-box")) el.querySelector("#mv-box").innerHTML = store.movements.length ? store.movements.map((m) => {
       const d = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate() : null;
       const time = d ? `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() >= 12 ? "م" : "ص"}` : fmtDate(m.date);
       const inMoney = m.direction === "in";

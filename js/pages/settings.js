@@ -15,8 +15,8 @@ export async function render(el, ctx) {
   el.innerHTML = `
     <div class="page-head">
       <div>
-        <div class="crumbs"><span>الإعدادات</span><span>/</span><b>المستخدمين</b></div>
-        <h1>الإعدادات <span class="sub">المستخدمين والصلاحيات</span></h1>
+        <div class="crumbs"><span>الإعدادات</span><span>/</span><b>المحل والمخازن</b></div>
+        <h1>الإعدادات <span class="sub">بيانات المحل والمخازن والنسخة الاحتياطية</span></h1>
       </div>
     </div>
     <div class="card">
@@ -35,10 +35,6 @@ export async function render(el, ctx) {
       <div id="wh-box"></div>
     </div>
     <div class="card">
-      <div class="card-head"><div class="card-title">المستخدمين <span class="count" id="u-count">0</span></div></div>
-      <div id="users-box"></div>
-    </div>
-    <div class="card">
       <div class="card-head"><div class="card-title">بيانات المحل (تظهر في الفاتورة المطبوعة)</div></div>
       <div class="card-body">
         <div class="fields">
@@ -48,6 +44,9 @@ export async function render(el, ctx) {
             <input class="input mono" id="shop-phone" placeholder="01000000000"></div>
           <div class="field" style="grid-column:span 2"><label class="lbl">العنوان</label>
             <input class="input" id="shop-address" placeholder="كفر الشيخ — شارع الجيش"></div>
+          <div class="field"><label class="lbl">ضريبة القيمة المضافة (%)</label>
+            <input class="input mono" id="vat-rate" inputmode="decimal" value="14" placeholder="14">
+            <span class="hint">النسبة اللي بتتحسب على الأصناف اللي عليها ضريبة. الأساس 14% وتقدر تعدّلها.</span></div>
         </div>
         <div style="margin-top:10px"><button class="btn primary" id="shop-save">حفظ بيانات المحل</button></div>
       </div>
@@ -72,19 +71,16 @@ export async function render(el, ctx) {
       </div>
     </div>` : ""}
     <div class="card">
-      <div class="card-head"><div class="card-title">إضافة مستخدم جديد</div></div>
+      <div class="card-head"><div class="card-title">المستخدمين والصلاحيات</div></div>
       <div class="card-body" style="font-size:12.5px;line-height:2;color:var(--ink-2)">
-        <ol style="padding-inline-start:18px">
-          <li>افتح Firebase Console → Authentication → Users → <b>Add user</b>، واكتب بريده وكلمة سر مؤقتة.</li>
-          <li>انسخ <b>UID</b> بتاعه من نفس الصفحة.</li>
-          <li>افتح Firestore → مجموعة <code>users</code> → أضف مستند باسم الـ UID، وفيه الحقول:
-            <code>name</code> (الاسم)، <code>email</code>، <code>role</code> (<code>admin</code> أو <code>user</code>)، <code>active</code> = true.</li>
-          <li>ادّيه البريد وكلمة السر، وأول ما يدخل غيّر كلمة السر من صفحة حسابه.</li>
-        </ol>
-        <p style="margin-top:6px">الحساب اللي مش موجود في مجموعة <code>users</code> مش هيقدر يدخل التطبيق خالص.</p>
+        إضافة الموظفين وتغيير صلاحياتهم أو إيقاف حساب حد بقت من صفحة <b>المستخدمين</b>:
+        تضيفه ببريده مرة واحدة، وتختار صلاحيته (مدير / كاشير / أمين مخزن)، ويدخل بحساب Google بتاعه.
+        <div style="margin-top:10px"><button class="btn primary" id="go-users">فتح صفحة المستخدمين</button></div>
       </div>
     </div>`;
 
+  const goUsers = el.querySelector("#go-users");
+  if (goUsers) goUsers.onclick = () => ctx.navigate("users");
   el.querySelector("#add-wh").onclick = () => warehouseForm({ ctx, onSaved: () => {} });
 
   // تصفير البيانات المحفوظة على الجهاز
@@ -111,6 +107,8 @@ export async function render(el, ctx) {
       shopName.value = d.name || "";
       el.querySelector("#shop-phone").value = d.phone || "";
       el.querySelector("#shop-address").value = d.address || "";
+      el.querySelector("#vat-rate").value = (d.vatRatePercent === null || d.vatRatePercent === undefined || d.vatRatePercent === "")
+        ? "14" : String(d.vatRatePercent);
     }).catch(() => {});
     el.querySelector("#shop-save").onclick = async () => {
       try {
@@ -118,9 +116,13 @@ export async function render(el, ctx) {
           name: shopName.value.trim(),
           phone: el.querySelector("#shop-phone").value.trim(),
           address: el.querySelector("#shop-address").value.trim(),
+          vatRatePercent: (() => {
+            const v = Number(String(el.querySelector("#vat-rate").value).replace(/[,\s]/g, ""));
+            return isFinite(v) && v >= 0 ? v : 14;
+          })(),
           updatedAt: serverTimestamp()
         }, { merge: true });
-        toast("تم حفظ بيانات المحل", "ok");
+        toast("تم حفظ بيانات المحل ونسبة الضريبة", "ok");
       } catch (err) { toastError(err); }
     };
   }
@@ -189,31 +191,6 @@ export async function render(el, ctx) {
       b.onclick = () => warehouseForm({ ctx, warehouse: list.find((x) => x.id === b.dataset.wh), onSaved: () => {} });
     });
   }));
-
-  if (admin) {
-    unsubs.push(onSnapshot(query(collection(db, COL.users), orderBy("name")), (snap) => {
-      const users = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      el.querySelector("#u-count").textContent = users.length;
-      el.querySelector("#users-box").innerHTML = users.length ? `
-        <div class="table-wrap"><table>
-          <thead><tr><th>الاسم</th><th>البريد</th><th style="width:130px">الصلاحية</th>
-            <th style="width:110px">الحالة</th><th style="width:150px">UID</th></tr></thead>
-          <tbody>
-            ${users.map((u, i) => `<tr class="${i % 2 ? "alt" : ""}">
-              <td class="item-name">${esc(u.name || "—")}</td>
-              <td class="code">${esc(u.email || "—")}</td>
-              <td><span class="pill ${u.role === "admin" ? "ok" : "mute"}">${u.role === "admin" ? "مدير" : "مستخدم"}</span></td>
-              <td><span class="pill ${u.active === false ? "bad" : "info"}">${u.active === false ? "موقوف" : "نشط"}</span></td>
-              <td class="code" style="font-size:10.5px">${esc(u.id)}</td>
-            </tr>`).join("")}
-          </tbody>
-        </table></div>` : emptyState("مفيش مستخدمين", "");
-    }, (err) => {
-      el.querySelector("#users-box").innerHTML = emptyState("مش مسموح تقرأ قائمة المستخدمين", err.message || "");
-    }));
-  } else {
-    el.querySelector("#users-box").innerHTML = emptyState("قائمة المستخدمين للمدير بس", "كلّم مدير النظام لو محتاج تضيف حد.");
-  }
 
   return () => unsubs.forEach((u) => u());
 }

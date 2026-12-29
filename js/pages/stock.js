@@ -143,7 +143,7 @@ export async function render(el, ctx) {
           <th>الصنف</th>
           <th style="width:120px">المخزن</th>
           <th style="width:100px">المخزون</th>
-          <th style="width:90px">متوسط التكلفة <small>/ كيلو</small></th>
+          <th style="width:104px">متوسط التكلفة <small>/ شيكارة</small></th>
           <th style="width:90px">سعر البيع <small>/ كيلو</small></th>
           <th style="width:98px">قيمة المخزون</th>
           <th style="width:104px">الحالة</th>
@@ -168,7 +168,7 @@ export async function render(el, ctx) {
               <td class="item-name">${esc(r.name)}<small class="code">${esc(r.code)}</small><span class="m-pill">${chip}</span></td>
               <td class="wh" title="${esc(r.warehouseName || "")}">${esc(r.warehouseName || "—")}</td>
               <td class="num"><b class="sacks">${qty.toFixed(2)}</b> <small class="unit">${esc(du.name)}</small><small class="kgsub">${second}</small><small class="m-sale">بيع ${saleKilo ? money(saleKilo) : "—"} / كيلو</small></td>
-              <td class="num">${money(avg)}</td>
+              <td class="num">${money(Math.round(avg * Number(r.sackWeightGrams || 0) / 1000))} <small class="unit">/ شيكارة</small><small class="kgsub">${money(avg)} / كيلو</small></td>
               <td class="num">${saleKilo ? money(unitPriceOf(du, Number(r.saleSackPricePiastres || 0), r)) + ' <small class="unit">/ ' + esc(du.name) + '</small>' : '<span style="color:var(--red)">محتاج سعر</span>'}</td>
               <td class="num">${money(r.value)} <small class="unit">ج.م</small></td>
               <td>${chip}</td>

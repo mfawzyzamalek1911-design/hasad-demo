@@ -32,6 +32,22 @@ service cloud.firestore {
     function canUse() {
       return isOwner() || isActive();
     }
+    // ---------- الصلاحيات: مدير / كاشير / أمين مخزن ----------
+    // المستند لازم يكون موجود، وإلا الدالة بترجع false (مفيش قراءة لمستند مش موجود)
+    function myRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    function isAdmin() {
+      return hasUserDoc() && (myRole() == 'admin' || myRole() == 'user');
+    }
+    // بيع ومرتجعات: مدير أو كاشير
+    function canSell() {
+      return isOwner() || (isActive() && (myRole() == 'admin' || myRole() == 'user' || myRole() == 'cashier'));
+    }
+    // مشتريات ومخزون وجرد: مدير أو أمين مخزن
+    function canBuy() {
+      return isOwner() || (isActive() && (myRole() == 'admin' || myRole() == 'user' || myRole() == 'store'));
+    }
     function str(v, max) {
       return v is string && v.size() <= max;
     }
@@ -51,12 +67,29 @@ service cloud.firestore {
 
     // ---------- المستخدمين ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
-      allow create, update: if isOwner()
-        && request.resource.data.name is string
-        && request.resource.data.role in ['admin', 'user']
-        && request.resource.data.active is bool;
-      allow delete: if isOwner();
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || isOwner());
+      // المدير بيضيف ويعدّل. والمستخدم نفسه بيقدر يفتح مستنده أول مرة
+      // لو فيه دعوة بنفس بريده، وبالصلاحية اللي في الدعوة بالظبط.
+      allow create: if isOwner()
+        || (signedIn()
+            && uid == request.auth.uid
+            && request.auth.token.email != null
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.role in ['admin', 'user', 'cashier', 'store']
+            && request.resource.data.active == true
+            && exists(/databases/$(database)/documents/invites/$(request.auth.token.email.lower())));
+      allow update: if isAdmin() || isOwner()
+        || (signedIn() && uid == request.auth.uid
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.active == resource.data.active);   // آخر دخول بس
+      allow delete: if isOwner() || isAdmin();
+    }
+
+    // ---------- دعوات المستخدمين (قبل أول دخول) ----------
+    match /invites/{email} {
+      allow read: if isAdmin() || isOwner()
+        || (signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == email);
+      allow write: if isAdmin() || isOwner();
     }
 
     // ---------- المخازن ----------
@@ -142,7 +175,7 @@ service cloud.firestore {
     // ---------- سجل الجرد ----------
     match /stocktakes/{id} {
       allow read: if canUse();
-      allow create: if canUse()
+      allow create: if canBuy()
         && str(request.resource.data.itemId, 100)
         && grams(request.resource.data.beforeGrams)
         && grams(request.resource.data.afterGrams)
@@ -157,8 +190,8 @@ service cloud.firestore {
 
     // ---------- فواتير المشتريات ----------
     match /purchases/{id} {
-      allow read: if canUse();
-      allow create: if canUse()
+      allow read: if canBuy();
+      allow create: if canBuy()
         && str(request.resource.data.invoiceNo, 30)
         // المورد اختياري: فاتورة من غير مورد مسجل مسموحة
         && str(request.resource.data.supplierId, 100)
@@ -172,8 +205,10 @@ service cloud.firestore {
         && money(request.resource.data.netPiastres)
         && money(request.resource.data.paidPiastres)
         && request.resource.data.paidPiastres <= request.resource.data.netPiastres
+        && money(request.resource.data.get('vatPiastres', 0))
         && request.resource.data.netPiastres == request.resource.data.subtotalPiastres
-             - request.resource.data.discountPiastres + request.resource.data.taxPiastres;
+             - request.resource.data.discountPiastres + request.resource.data.taxPiastres
+             + request.resource.data.get('vatPiastres', 0);
       // الإلغاء الناعم بس: تغيير حالة الفاتورة لملغية، مفيش تعديل أو حذف
       allow update: if canUse()
         && request.resource.data.status == 'cancelled'
@@ -183,8 +218,8 @@ service cloud.firestore {
       allow delete: if false;
 
       match /lines/{lineId} {
-        allow read: if canUse();
-        allow create: if canUse()
+        allow read: if canBuy();
+        allow create: if canBuy()
           && str(request.resource.data.itemId, 100)
           && request.resource.data.qtySacks is int && request.resource.data.qtySacks > 0
           && grams(request.resource.data.weightGrams) && request.resource.data.weightGrams > 0
@@ -199,8 +234,8 @@ service cloud.firestore {
 
     // ---------- فواتير البيع ----------
     match /sales/{id} {
-      allow read: if canUse();
-      allow create: if canUse()
+      allow read: if canSell();
+      allow create: if canSell()
         && str(request.resource.data.invoiceNo, 30)
         && str(request.resource.data.date, 10)
         && request.resource.data.paymentType in ['cash', 'credit', 'partial']
@@ -209,7 +244,9 @@ service cloud.firestore {
         && money(request.resource.data.netPiastres)
         && money(request.resource.data.paidPiastres)
         && request.resource.data.paidPiastres <= request.resource.data.netPiastres
+        && money(request.resource.data.get('vatPiastres', 0))
         && request.resource.data.netPiastres == request.resource.data.subtotalPiastres - request.resource.data.discountPiastres
+             + request.resource.data.get('vatPiastres', 0)
         && (request.resource.data.paymentType == 'cash'
             || (str(request.resource.data.customerId, 100) && request.resource.data.customerId.size() > 0));
       // الإلغاء، أو تحديث حقول المرتجعات (المبلغ اللي اترجع من الفاتورة)
@@ -226,12 +263,13 @@ service cloud.firestore {
       allow delete: if false;
 
       match /lines/{lineId} {
-        allow read: if canUse();
-        allow create: if canUse()
+        allow read: if canSell();
+        allow create: if canSell()
           && str(request.resource.data.itemId, 100)
           && grams(request.resource.data.weightGrams) && request.resource.data.weightGrams > 0
           && money(request.resource.data.kiloPricePiastres)
-          && money(request.resource.data.totalPiastres);
+          && money(request.resource.data.totalPiastres)
+          && money(request.resource.data.get('vatPiastres', 0));
         // تحديث سطر البيع مسموح بس لتسجيل المرتجع عليه (ومش أكتر من وزنه)
         allow update: if canUse()
           && request.resource.data.returnedWeightGrams is int
@@ -243,10 +281,23 @@ service cloud.firestore {
       }
     }
 
+    // ---------- الفواتير المعلقة (مسودات) ----------
+    match /drafts/{id} {
+      allow read: if canUse();
+      allow create: if canSell() || canBuy()
+        && request.resource.data.kind in ['sale', 'purchase']
+        && request.resource.data.status == 'parked'
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() > 0
+        && request.resource.data.lines.size() <= 200;
+      allow update: if canSell() || canBuy();   // تحديث مسودة موجودة (تعليق تاني)
+      allow delete: if canSell() || canBuy();   // حذف مسودة أو بعد تنفيذها
+    }
+
     // ---------- المرتجعات ----------
     match /returns/{id} {
       allow read: if canUse();
-      allow create: if canUse()
+      allow create: if canSell()
         && str(request.resource.data.returnNo, 30)
         && str(request.resource.data.saleId, 100)
         && str(request.resource.data.date, 10)
@@ -260,7 +311,7 @@ service cloud.firestore {
     // ---------- الدفعات ----------
     match /payments/{id} {
       allow read: if canUse();
-      allow create: if canUse()
+      allow create: if canSell() || canBuy()
         && request.resource.data.partnerType in ['suppliers', 'customers']
         && str(request.resource.data.partnerId, 100)
         && money(request.resource.data.amountPiastres) && request.resource.data.amountPiastres > 0
@@ -270,8 +321,8 @@ service cloud.firestore {
 
     // ---------- حركات الخزنة ----------
     match /cashMovements/{id} {
-      allow read: if canUse();
-      allow create: if canUse()
+      allow read: if isAdmin() || isOwner();
+      allow create: if canSell() || canBuy()
         && request.resource.data.direction in ['in', 'out']
         && request.resource.data.kind in ['purchase', 'sale', 'payment', 'manual', 'cancel', 'return']
         && money(request.resource.data.amountPiastres) && request.resource.data.amountPiastres > 0
@@ -287,7 +338,9 @@ service cloud.firestore {
 
     // ---------- عدادات وأرصدة داخلية ----------
     match /meta/{docId} {
-      allow read, write: if canUse();
+      // رصيد الخزنة (cashBox) للمدير بس — العدادات وبيانات المحل لأي مستخدم شغّال
+      allow read: if canUse() && (docId != 'cashBox' || isAdmin() || isOwner());
+      allow write: if canUse();
     }
 
     // أي حاجة تانية: ممنوعة

@@ -5,19 +5,23 @@
 import { mode } from "./config.js";
 import {
   db, COL, auth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
-  setPersistence, browserLocalPersistence, doc, getDoc, createUserWithEmailAndPassword
+  setPersistence, browserLocalPersistence, doc, getDoc, setDoc, updateDoc, serverTimestamp,
+  createUserWithEmailAndPassword
 } from "./db.js";
 import { toast, toastError, esc, initials } from "./util.js";
+import { canSeePage, roleLabel } from "./db.js";
 
 import * as home from "./pages/home.js";
 import * as purchases from "./pages/purchases.js";
 import * as stock from "./pages/stock.js";
 import * as sales from "./pages/sales.js";
 import * as returns from "./pages/returns.js";
+import * as pending from "./pages/pending.js";
 import * as partners from "./pages/partners.js";
 import * as cash from "./pages/cash.js";
 import * as reports from "./pages/reports.js";
 import * as settings from "./pages/settings.js";
+import * as users from "./pages/users.js";
 
 // كل صفحة في النظام: الاسم اللي في القائمة → العنوان + دالة الرسم
 const PAGES = {
@@ -26,12 +30,14 @@ const PAGES = {
   stock: { title: "المخزون", doc: "المخزون — أرصدة الأصناف", render: stock.render },
   sales: { title: "البيع", doc: "البيع — فواتير العملاء", render: sales.render },
   returns: { title: "المرتجعات", doc: "البيع — المرتجعات", render: returns.render },
+  pending: { title: "الفواتير المعلقة", doc: "البيع — الفواتير المعلقة", render: pending.render },
   suppliers: { title: "الموردين الموجودين", doc: "الموردين — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "suppliers") },
   "supplier-new": { title: "إضافة مورد جديد", doc: "الموردين — إضافة مورد جديد", render: (el, ctx) => partners.render(el, ctx, "suppliers", { openForm: true }) },
   customers: { title: "العملاء", doc: "العملاء — الأرصدة وكشوف الحساب", render: (el, ctx) => partners.render(el, ctx, "customers") },
   cash: { title: "الخزنة", doc: "الخزنة — الوارد والمنصرف", render: cash.render },
   reports: { title: "التقارير", doc: "التقارير — مبيعات ومشتريات ومخزون", render: reports.render },
-  settings: { title: "الإعدادات", doc: "الإعدادات — المستخدمين والصلاحيات", render: settings.render }
+  users: { title: "المستخدمين", doc: "الإدارة — المستخدمين والصلاحيات", render: users.render },
+  settings: { title: "الإعدادات", doc: "الإعدادات — بيانات المحل والنسخ الاحتياطية", render: settings.render }
 };
 
 // حالة التطبيق
@@ -225,24 +231,63 @@ async function resolveProfile(user) {
     if (snap.exists()) {
       const p = { id: snap.id, ...snap.data() };
       if (p.active === false) return { error: "stopped" };
+      // آخر دخول (مش بيوقف الدخول لو القواعد منعته)
+      updateDoc(doc(db, COL.users, user.uid), { lastLoginAt: serverTimestamp() }).catch(() => {});
       return { profile: { ...p, email: p.email || user.email } };
     }
   } catch (err) {
     if (err.code !== "permission-denied") throw err;
   }
-  // القواعد ممكن تمنع قراءة users — بنجرب مالك المشروع
+  // (2) دعوة بالبريد: المدير ضاف البريد ده من صفحة المستخدمين
+  try {
+    const email = (user.email || "").toLowerCase();
+    if (email) {
+      const inv = await getDoc(doc(db, COL.invites, email));
+      if (inv.exists()) {
+        const d = inv.data();
+        if (d.active === false) return { error: "stopped" };
+        // أول دخول: بنفتح له مستند users بصلاحيته
+        const profile = {
+          name: d.name || (user.displayName || user.email || "مستخدم"),
+          email: user.email,
+          role: d.role || "cashier",
+          active: true
+        };
+        try {
+          await setDoc(doc(db, COL.users, user.uid), {
+            ...profile,
+            joinedAt: serverTimestamp(),
+            lastLoginAt: serverTimestamp()
+          }, { merge: true });
+        } catch (e) {
+          if (e.code !== "permission-denied") throw e;
+        }
+        return { profile: { id: user.uid, ...profile } };
+      }
+    }
+  } catch (err) {
+    if (err.code !== "permission-denied") throw err;
+  }
+  // (3) مالك المشروع من config/owner — وبنفتح له مستند users لو مش موجود
   try {
     const owner = await getDoc(doc(db, "config", "owner"));
     if (owner.exists() && (owner.data().email || "").toLowerCase() === (user.email || "").toLowerCase()) {
-      return {
-        profile: {
-          id: user.uid,
-          name: owner.data().name || "المدير",
-          email: user.email,
-          role: "admin",
-          active: true
-        }
+      const profile = {
+        id: user.uid,
+        name: owner.data().name || "المدير",
+        email: user.email,
+        role: "admin",
+        active: true
       };
+      try {
+        await setDoc(doc(db, COL.users, user.uid), {
+          name: profile.name, email: profile.email, role: "admin", active: true,
+          joinedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (e) {
+        if (e.code !== "permission-denied") throw e;
+      }
+      return { profile };
     }
   } catch (err) {
     if (err.code !== "permission-denied") throw err;
@@ -252,11 +297,15 @@ async function resolveProfile(user) {
 
 function paintUser() {
   const p = state.profile;
-  const roleText = p.role === "admin" ? "مدير النظام" : "مستخدم";
+  const roleText = roleLabel(p.role);
   $("#sb-name").textContent = p.name || "مستخدم";
   $("#sb-role").textContent = roleText;
   $("#sb-avatar").textContent = initials(p.name || "م");
   $("#sb-user-label").textContent = (p.name || "") + " — " + roleText;
+  // القائمة الجانبية بتظهر بس الصفحات اللي صلاحية المستخدم بتسمح بيها
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.style.display = canSeePage(p, b.dataset.page) ? "" : "none";
+  });
 }
 
 // ============================================================
@@ -285,6 +334,12 @@ function stopPage() {
 
 export async function navigate(page, fromHash = false) {
   if (!state.profile) return;
+  // الصلاحية بتتحقق قبل الرسم: الصفحة اللي مش من صلاحيته بترجّعه للرئيسية
+  if (PAGES[page] && !canSeePage(state.profile, page)) {
+    toast("الصفحة دي مش من صلاحيتك.", "err");
+    page = "home";
+    if (fromHash) location.hash = "#/home";
+  }
   const def = PAGES[page] || PAGES.home;
   state.currentPage = page;
   if (!fromHash) location.hash = "#/" + page;

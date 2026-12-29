@@ -6,7 +6,8 @@
 import {
   db, COL, collection, doc, getDoc, getDocs, onSnapshot, query, orderBy,
   createSale, valueOfWeight, isAdmin, cancelSale,
-  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf
+  itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
+  parkInvoice, deleteParkedInvoice, getVatRate, lineVat
 } from "../db.js";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
@@ -17,7 +18,9 @@ import { printDialog } from "../print.js";
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
 export async function render(el, ctx) {
-  const store = { sales: [], items: [], stock: {}, customers: [], warehouses: [], lines: [] };
+  let draftTries = 0;
+  let vatRate = 0; // نسبة ضريبة القيمة المضافة من الإعدادات
+  const store = { sales: [], items: [], stock: {}, customers: [], warehouses: [], lines: [], draftId: null };
   const unsubs = [];
   let view = "new";        // new = فاتورة جديدة | list = آخر الفواتير
   let showCancelled = false;
@@ -52,6 +55,11 @@ export async function render(el, ctx) {
   // ============================ الشاشة ============================
   function paintNew() {
     view = "new";
+    getVatRate().then((r) => {
+      if (r === vatRate) return;
+      vatRate = r;
+      if (view === "new" && root.querySelector("#inv-lines")) { paintLines(); paintTotals(); }
+    }).catch(() => {});
     root.innerHTML = `
       <div class="page-head">
         <div>
@@ -126,8 +134,9 @@ export async function render(el, ctx) {
             <div class="card-body" style="padding:10px 12px;border-top:1px solid var(--line-2)">
               <button class="btn primary" id="save-sale" style="width:100%;justify-content:center;height:40px">إتمام البيع</button>
               <div style="display:flex;gap:8px;margin-top:8px">
-                <button class="btn" id="print-sale" style="flex:1;justify-content:center">طباعة فاتورة</button>
+                <button class="btn" id="park-sale" style="flex:1;justify-content:center">تعليق</button>
                 <button class="btn" id="clear-sale" style="flex:1;justify-content:center">تفريغ</button>
+                <button class="btn" id="print-sale" style="flex:1;justify-content:center">طباعة</button>
               </div>
             </div>
           </div>
@@ -137,7 +146,42 @@ export async function render(el, ctx) {
     root.querySelector("#chip-new").onclick = () => { if (view !== "new") paintNew(); };
     root.querySelector("#chip-list").onclick = () => paintList();
     root.querySelector("#reset-sale").onclick = () => { store.lines = []; paintNew(); };
-    root.querySelector("#clear-sale").onclick = () => { store.lines = []; paintLines(); };
+    root.querySelector("#clear-sale").onclick = () => { store.lines = []; store.draftId = null; paintLines(); };
+    // تعليق الفاتورة: بتتحفظ زي ما هي من غير أي أثر على المخزون أو الخزنة
+    root.querySelector("#park-sale").onclick = async () => {
+      if (!store.lines.length) return toast("مفيش سطور تتحفظ. ضيف صنف الأول.", "err");
+      const t = totals();
+      const customerId = root.querySelector("#h-customer").value;
+      const header = {
+        customerId,
+        customerName: customerId
+          ? ((store.customers.find((c) => c.id === customerId) || {}).name || "")
+          : (root.querySelector("#h-custname").value.trim() || "عميل نقدي"),
+        paymentType: root.querySelector("#h-paytype").value,
+        date: root.querySelector("#s-date").value,
+        note: root.querySelector("#h-note").value.trim(),
+        discountPiastres: t.discount,
+        paidPiastres: t.paid,
+        taxPiastres: 0,
+        vatRatePercent: vatRate,
+        warehouseId: "",
+        warehouseName: root.querySelector("#f-warehouse").selectedOptions[0]
+          ? root.querySelector("#f-warehouse").selectedOptions[0].textContent : ""
+      };
+      try {
+        await parkInvoice({
+          kind: "sale",
+          header,
+          lines: store.lines,
+          totals: { subtotal: t.subtotal, discount: t.discount, net: t.net, paid: t.paid },
+          draftId: store.draftId
+        }, ctx.profile);
+        toast("تم تعليق الفاتورة — هتلاقيها في الفواتير المعلقة", "ok");
+        store.lines = [];
+        store.draftId = null;
+        paintLines();
+      } catch (err) { toastError(err); }
+    };
     // طباعة الفاتورة المفتوحة (مسودة) بنفس تنسيق الفاتورة المطبوعة
     root.querySelector("#print-sale").onclick = () => {
       if (!store.lines.length) return toast("الفاتورة فاضية.", "err");
@@ -177,6 +221,56 @@ export async function render(el, ctx) {
     syncPaid();
     paintItems();
     paintLines();
+    applyPendingDraft();
+  }
+
+  // ---------- فتح فاتورة معلقة (من صفحة الفواتير المعلقة) ----------
+  async function applyPendingDraft() {
+    let id = null;
+    try { id = sessionStorage.getItem("hasad-open-draft"); } catch (e) { id = null; }
+    if (!id) return;
+    // لو الأصناف لسه بتتحمّل، بنستنى لحظة ونحاول تاني
+    if (!store.items.length && draftTries++ < 8) return setTimeout(applyPendingDraft, 600);
+    draftTries = 0;
+    try { sessionStorage.removeItem("hasad-open-draft"); } catch (e) {}
+    try {
+      const snap = await getDoc(doc(db, COL.drafts, id));
+      if (!snap.exists()) return toast("الفاتورة المعلقة دي مش موجودة.", "err");
+      const d = snap.data();
+      if (d.kind !== "sale") return;
+      const h = d.header || {};
+      if (root.querySelector("#s-date") && h.date) root.querySelector("#s-date").value = h.date;
+      const cust = root.querySelector("#h-customer");
+      if (cust) { cust.value = h.customerId || ""; }
+      if (root.querySelector("#walkin-field"))
+        root.querySelector("#walkin-field").style.display = h.customerId ? "none" : "block";
+      if (root.querySelector("#h-custname") && h.customerName)
+        root.querySelector("#h-custname").value = h.customerName;
+      if (root.querySelector("#h-paytype") && h.paymentType)
+        root.querySelector("#h-paytype").value = h.paymentType;
+      if (root.querySelector("#h-note")) root.querySelector("#h-note").value = h.note || "";
+      if (root.querySelector("#h-discount"))
+        root.querySelector("#h-discount").value = (Number(h.discountPiastres || 0) / 100).toFixed(2).replace(/\.00$/, "");
+      store.lines = (d.lines || []).map((l) => {
+        const it = store.items.find((i) => i.id === l.itemId) || {};
+        const st = store.stock[l.itemId] || { weightGrams: 0 };
+        return {
+          ...l,
+          units: l.units || itemUnits(it),
+          unit: l.unit || itemDefaultUnit(it).key,
+          availableGrams: Number(st.weightGrams || 0),
+          sackWeightGrams: Number(l.sackWeightGrams || it.sackWeightGrams || 0),
+          vat: l.vat !== false,
+          vatPercent: vatRate
+        };
+      });
+      store.draftId = id;
+      syncPaid();
+      if (h.paymentType === "partial" && root.querySelector("#h-paid"))
+        root.querySelector("#h-paid").value = (Number(h.paidPiastres || 0) / 100).toFixed(2).replace(/\.00$/, "");
+      paintLines();
+      toast("الفاتورة المعلقة اتفتحت زي ما هي — راجعها وبعدين إتمام البيع أو تعليق تاني.", "ok");
+    } catch (err) { toastError(err); }
   }
 
   function paintWarehouseFilter() {
@@ -309,7 +403,9 @@ export async function render(el, ctx) {
         kiloPricePiastres: saleKilo,
         availableGrams: available, sackWeightGrams: sackGrams,
         units: itemUnits(item),                 // وحدات الصنف (شيكارة، كجم، وأي وحدة زادها)
-        unit: itemDefaultUnit(item).key         // الوحدة اللي السطر بيتكتب بيها
+        unit: itemDefaultUnit(item).key,        // الوحدة اللي السطر بيتكتب بيها
+        vat: item.vat !== false,                // الصنف المعفى مبيدفعش ضريبة
+        vatPercent: vatRate
       });
     }
     // بنفضّي البحث بعد الإضافة عشان كروت الأصناف ترجع تبان
@@ -335,6 +431,10 @@ export async function render(el, ctx) {
   // إجمالي السطر = الكمية × سعر الوحدة
   function lineTotal(l) {
     return Math.round(qtyInUnit(l.weightGrams, lineUnit(l)) * unitPrice(l));
+  }
+  // ضريبة السطر: بتتحسب من إجمالي السطر لما السطر يكون عليه ضريبة
+  function lineVatOf(l) {
+    return lineVat(lineTotal(l), vatRate, l.vat !== false);
   }
   // لما يتغيّر سعر الوحدة، بنرجّعه لسعر الشيكارة، والكيلو بيتحسب منها
   function setUnitPrice(l, value) {
@@ -373,6 +473,11 @@ export async function render(el, ctx) {
           <span>${kg(l.weightGrams)} كجم${unit !== "kg" ? "" : " · " + (l.weightGrams / (l.sackWeightGrams || 1000)).toFixed(2) + " شيكارة"}</span>
           <span>الشيكارة ${money(l.sackPricePiastres)} · الكيلو ${money(l.kiloPricePiastres)}</span>
         </div>
+        ${vatRate > 0 ? `<label class="il-vat">
+          <input type="checkbox" data-vat="${i}" ${l.vat !== false ? "checked" : ""}>
+          <span>ضريبة القيمة المضافة ${num(vatRate)}%</span>
+          <b data-vatamt="${i}">${money(lineVatOf(l))}</b>
+        </label>` : ""}
       </div>`;
     }).join("");
 
@@ -418,6 +523,15 @@ export async function render(el, ctx) {
         refreshLine(i);
       };
     });
+    // ضريبة السطر: تشغيل/إيقاف
+    box.querySelectorAll("[data-vat]").forEach((chk) => {
+      chk.onchange = () => {
+        const i = Number(chk.dataset.vat);
+        store.lines[i].vat = chk.checked;
+        refreshLine(i);
+        paintTotals();
+      };
+    });
     // إزالة السطر
     box.querySelectorAll("[data-del]").forEach((b) => {
       b.onclick = () => { store.lines.splice(Number(b.dataset.del), 1); paintLines(); };
@@ -449,19 +563,22 @@ export async function render(el, ctx) {
         ? "سعر الكيلو — الشكارة " + money(l.sackPricePiastres)
         : "سعر الشكارة — الكيلو " + money(l.kiloPricePiastres);
     }
+    const vatAmt = row.querySelector(`[data-vatamt="${i}"]`);
+    if (vatAmt) vatAmt.textContent = money(lineVatOf(l));
   }
 
   function totals() {
     const subtotal = store.lines.reduce((s, l) => s + lineTotal(l), 0);
     const discountEl = root.querySelector("#h-discount");
     const discount = discountEl ? parseMoney(discountEl.value) || 0 : 0;
-    const net = subtotal - discount;
+    const vat = store.lines.reduce((a, l) => a + lineVatOf(l), 0);
+    const net = subtotal - discount + vat;
     const typeEl = root.querySelector("#h-paytype");
     const type = typeEl ? typeEl.value : "cash";
     let paid = 0;
     if (type === "cash") paid = net;
     else if (type === "partial") paid = Math.min(parseMoney(root.querySelector("#h-paid").value) || 0, net);
-    return { subtotal, discount, net, paid, due: net - paid };
+    return { subtotal, discount, vat, net, paid, due: net - paid };
   }
 
   function syncPaid() {
@@ -481,6 +598,7 @@ export async function render(el, ctx) {
     box.innerHTML = `
       <div class="tot-row"><span class="k">الإجمالي</span><span class="v">${money(t.subtotal)}</span></div>
       <div class="tot-row"><span class="k">الخصم</span><span class="v">${money(t.discount)}</span></div>
+      ${vatRate > 0 ? `<div class="tot-row"><span class="k">ضريبة القيمة المضافة ${num(vatRate)}%</span><span class="v">${money(t.vat)}</span></div>` : ""}
       <div class="tot-row net"><span class="k">الصافي المطلوب</span><span class="v">${money(t.net)}</span></div>
       <div class="tot-row" style="padding-top:9px"><span class="k">المدفوع</span><span class="v">${money(t.paid)}</span></div>
       <div class="tot-row"><span class="k">الباقي على العميل</span><span class="v" style="color:${t.due > 0 ? "var(--red)" : "var(--ink)"};font-weight:700">${money(t.due)}</span></div>
@@ -515,6 +633,7 @@ export async function render(el, ctx) {
         { k: "عدد الأصناف", v: num(store.lines.length) },
         { k: "إجمالي الوزن", v: kg(totalWeight0) + " كجم" },
         { k: "الإجمالي", v: money(t0.subtotal) + " ج.م" },
+        ...(t0.vat ? [{ k: "ضريبة القيمة المضافة", v: money(t0.vat) + " ج.م" }] : []),
         { k: "الخصم", v: money(t0.discount) + " ج.م" },
         { k: "الصافي المطلوب", v: money(t0.net) + " ج.م" },
         { k: "المدفوع", v: money(t0.paid) + " ج.م" },
@@ -537,18 +656,24 @@ export async function render(el, ctx) {
             ? customer.name
             : (root.querySelector("#h-custname").value.trim() || "عميل نقدي"),
           date, paymentType: type, discountPiastres: t.discount, paidPiastres: t.paid,
+          vatRatePercent: vatRate,
           note: root.querySelector("#h-note").value
         },
         lines: store.lines.map((l) => ({
           itemId: l.itemId, weightGrams: l.weightGrams,
           kiloPricePiastres: l.kiloPricePiastres,
-          totalPiastres: lineTotal(l) // الإجمالي محسوب من سعر الوحدة اللي كتبه
+          totalPiastres: lineTotal(l), // الإجمالي محسوب من سعر الوحدة اللي كتبه
+          vatPiastres: lineVatOf(l)
         })),
         user: ctx.profile
       });
+      const wasDraft = store.draftId;
       store.lines = [];
+      store.draftId = null;
       toast(`تم حفظ الفاتورة ${res.invoiceNo} — المخزون اتخصم`, "ok");
       paintNew();
+      // الفاتورة اللي كانت معلقة واتنفذت بتتشال من الفواتير المعلقة
+      if (wasDraft) deleteParkedInvoice(wasDraft).catch(() => {});
     } catch (err) {
       // فشل الحفظ لازم يبان بوضوح — الفاتورة لسه في الشاشة ومحصلش أي خصم
       toastError(err);
@@ -652,6 +777,7 @@ export async function render(el, ctx) {
         </table></div>
         <div class="kv"><span>الإجمالي</span><b>${money(s.subtotalPiastres)}</b></div>
         <div class="kv"><span>الخصم</span><b>${money(s.discountPiastres)}</b></div>
+        ${Number(s.vatPiastres || 0) > 0 ? `<div class="kv"><span>ضريبة القيمة المضافة${s.vatRatePercent ? " " + num(s.vatRatePercent) + "%" : ""}</span><b>${money(s.vatPiastres)}</b></div>` : ""}
         <div class="kv"><span>الصافي</span><b>${money(s.netPiastres)}</b></div>
         <div class="kv"><span>المدفوع</span><b>${money(s.paidPiastres)}</b></div>
         <div class="kv"><span>الباقي</span><b style="color:var(--red)">${money(s.netPiastres - s.paidPiastres)}</b></div>

@@ -28,6 +28,7 @@ export {
 // أسماء المجموعات — مكان واحد يتعدّل منه
 export const COL = {
   users: "users",
+  invites: "invites",
   warehouses: "warehouses",
   suppliers: "suppliers",
   customers: "customers",
@@ -37,6 +38,7 @@ export const COL = {
   purchases: "purchases",
   sales: "sales",
   returns: "returns",
+  drafts: "drafts",
   payments: "payments",
   stocktakes: "stocktakes",
   itemMoves: "itemMoves",
@@ -151,6 +153,42 @@ export function isAdmin(profile) {
 }
 
 // ============================================================
+// الصلاحيات: مدير / كاشير / أمين مخزن
+// "user" صلاحية قديمة (كل الصفحات من غير إدارة المستخدمين والأرباح)
+// ============================================================
+export const ROLES = [
+  { key: "admin", label: "مدير", desc: "كل حاجة: بيع، مشتريات، مخزون، تقارير، إعدادات والمستخدمين" },
+  { key: "cashier", label: "كاشير", desc: "البيع والمرتجعات والعملاء والفواتير المعلقة" },
+  { key: "store", label: "أمين مخزن", desc: "المشتريات والمخزون والموردين والفواتير المعلقة" },
+  { key: "user", label: "مستخدم (كل الصفحات)", desc: "زي المدير من غير إدارة المستخدمين والأرباح" }
+];
+export function roleLabel(role) {
+  const r = ROLES.find((x) => x.key === role);
+  return r ? r.label : "مستخدم";
+}
+const PAGES_BY_ROLE = {
+  admin: null, // كل الصفحات
+  user: null,
+  cashier: ["home", "sales", "returns", "pending"],
+  store: ["home", "purchases", "stock", "pending"]
+};
+// بيع/مشتريات حسب الصلاحية (بتستخدمها صفحات كتير عشان تخفي اللي مش من صلاحيتها)
+export function canSellRole(profile) {
+  if (!profile) return false;
+  return ["admin", "user", "cashier"].includes(profile.role);
+}
+export function canBuyRole(profile) {
+  if (!profile) return false;
+  return ["admin", "user", "store"].includes(profile.role);
+}
+export function canSeePage(profile, page) {
+  if (!profile) return false;
+  const allowed = PAGES_BY_ROLE[profile.role];
+  if (!allowed) return true; // مدير أو مستخدم قديم
+  return allowed.includes(page);
+}
+
+// ============================================================
 // البيانات الأساسية: مخازن / موردين / عملاء / أصناف
 // ============================================================
 export async function createWarehouse({ name, note }, user) {
@@ -224,6 +262,8 @@ export async function createItem(item, user) {
     saleSackPricePiastres: Math.round(item.saleSackPricePiastres || 0),
     saleKiloPricePiastres: kiloPrice(item.saleSackPricePiastres || 0, item.sackWeightGrams),
     minSacks: Number(item.minSacks || 0),
+    // علامة الضريبة: false = الصنف معفى، مبيدفعش ضريبة في أي مكان
+    vat: item.vat !== false,
     // وحدات الصنف: الشيكارة والكيلو دايمًا موجودين، ودي الزيادة اللي بيضيفها المستخدم
     units: Array.isArray(item.units) ? item.units : [],
     defaultUnit: item.defaultUnit || "sack",
@@ -268,6 +308,7 @@ export async function updateItem(id, item) {
     saleSackPricePiastres: Math.round(item.saleSackPricePiastres || 0),
     saleKiloPricePiastres: kiloPrice(item.saleSackPricePiastres || 0, item.sackWeightGrams),
     minSacks: Number(item.minSacks || 0),
+    vat: item.vat !== false,
     units: Array.isArray(item.units) ? item.units : [],
     defaultUnit: item.defaultUnit || "sack"
   });
@@ -334,6 +375,7 @@ export async function receivePurchase({ header, lines, user }) {
       l.kiloPricePiastres = kiloPrice(l.sackPricePiastres, item.sackWeightGrams);
       l.totalPiastres = l.qtySacks * l.sackPricePiastres;
       l.weightGrams = Math.round(Number(l.weightGrams) || l.qtySacks * Number(item.sackWeightGrams || 0));
+      l.vatPiastres = Math.round(Number(l.vatPiastres) || 0);
       subtotal += l.totalPiastres;
       const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, valuePiastres: 0, lastLine: l });
       agg.weightGrams += l.weightGrams;
@@ -342,7 +384,8 @@ export async function receivePurchase({ header, lines, user }) {
     }
     const discount = Math.round(header.discountPiastres || 0);
     const tax = Math.round(header.taxPiastres || 0);
-    const net = subtotal - discount + tax;
+    const vatPiastres = lines.reduce((a, l) => a + (l.vatPiastres || 0), 0);
+    const net = subtotal - discount + tax + vatPiastres;
     const paid = Math.min(Math.round(header.paidPiastres || 0), net);
 
     // ---------- 3) نكتب كل حاجة ----------
@@ -363,6 +406,8 @@ export async function receivePurchase({ header, lines, user }) {
       subtotalPiastres: subtotal,
       discountPiastres: discount,
       taxPiastres: tax,
+      vatPiastres: vatPiastres,
+      vatRatePercent: Math.round(Number(header.vatRatePercent || 0)),
       netPiastres: net,
       paidPiastres: paid,
       note: (header.note || "").trim(),
@@ -388,6 +433,7 @@ export async function receivePurchase({ header, lines, user }) {
         sackPricePiastres: Math.round(l.sackPricePiastres),
         kiloPricePiastres: l.kiloPricePiastres,
         totalPiastres: l.totalPiastres,
+        vatPiastres: l.vatPiastres || 0,
         serials: l.serials.map((s) => s.trim().toUpperCase()),
         noSerials: !!l.noSerials // true = السطر اتسجل من غير أرقام سيريال
       });
@@ -572,6 +618,7 @@ export async function createSale({ header, lines, user }) {
     // ---------- حساب الإجماليات + التأكد من كفاية المخزون (لكل صنف مجموع سطوره) ----------
     let subtotal = 0;
     let cost = 0;
+    let vatTotal = 0;
     const aggById = {}; // itemId -> { weightGrams, costPiastres }
     for (const l of lines) {
       const item = itemSnapById[l.itemId].data();
@@ -583,6 +630,7 @@ export async function createSale({ header, lines, user }) {
       // التكلفة وقت البيع = متوسط التكلفة المرجّح للصنف (مش آخر سعر شراء)
       l.costKiloPiastres = avgCostOf(item);
       l.costPiastres = valueOfWeight(l.weightGrams, l.costKiloPiastres);
+      l.vatPiastres = Math.round(Number(l.vatPiastres) || 0);
       subtotal += l.totalPiastres;
       cost += l.costPiastres;
       const agg = aggById[l.itemId] || (aggById[l.itemId] = { weightGrams: 0, costPiastres: 0 });
@@ -598,7 +646,8 @@ export async function createSale({ header, lines, user }) {
       }
     }
     const discount = Math.round(header.discountPiastres || 0);
-    const net = subtotal - discount;
+    const vatPiastres = lines.reduce((a, l) => a + (l.vatPiastres || 0), 0);
+    const net = subtotal - discount + vatPiastres;
     const paid = Math.min(Math.round(header.paidPiastres || 0), net);
 
     // ---------- توزيع الوزن على الشكارة من الأقدم للأحدث (FIFO) ----------
@@ -634,10 +683,12 @@ export async function createSale({ header, lines, user }) {
       paymentType: header.paymentType || "cash",
       subtotalPiastres: subtotal,
       discountPiastres: discount,
+      vatPiastres: vatPiastres,
+      vatRatePercent: Math.round(Number(header.vatRatePercent || 0)),
       netPiastres: net,
       paidPiastres: paid,
       costPiastres: cost,
-      profitPiastres: net - cost,
+      profitPiastres: subtotal - discount - cost,
       note: (header.note || "").trim(),
       lineCount: lines.length,
       createdBy: user.uid,
@@ -709,6 +760,7 @@ export async function createSale({ header, lines, user }) {
         weightGrams: l.weightGrams,
         kiloPricePiastres: l.kiloPricePiastres,
         totalPiastres: l.totalPiastres,
+        vatPiastres: l.vatPiastres || 0,
         costPiastres: l.costPiastres,
         costKiloPiastres: l.costKiloPiastres,
         serialsUsed: used
@@ -755,7 +807,7 @@ export async function createSale({ header, lines, user }) {
       });
     }
 
-    return { id: saleRef.id, invoiceNo, net, paid, profit: net - cost };
+    return { id: saleRef.id, invoiceNo, net, paid, vat: vatPiastres, profit: subtotal - discount - cost };
   });
 }
 
@@ -818,6 +870,85 @@ export async function addPayment({ partnerType, partnerId, partnerName, amountPi
 
     return { id: payRef.id };
   });
+}
+
+// ============================================================
+// الفواتير المعلقة — فاتورة متوقفة زي ما هي من غير أي أثر على المخزون أو الخزنة أو الأرصدة.
+// بتتحفظ بكل تفاصيلها (رأس الفاتورة + السطور + الإجماليات) وتتنفّذ بعدين زي أي حفظ عادي.
+// ============================================================
+// ============================================================
+// ضريبة القيمة المضافة — النسبة بتتحدد من الإعدادات (meta/shop)
+// والأساس 14% لحد ما تتغير. الصنف اللي عليه الضريبة مقفولة مبيدفعش ضريبة خالص.
+// ============================================================
+export const DEFAULT_VAT_PERCENT = 14;
+export async function getVatRate() {
+  try {
+    const snap = await getDoc(doc(db, COL.meta, "shop"));
+    if (!snap.exists()) return DEFAULT_VAT_PERCENT;
+    const v = snap.data().vatRatePercent;
+    if (v === null || v === undefined || v === "") return DEFAULT_VAT_PERCENT;
+    const n = Number(v);
+    return isFinite(n) && n >= 0 ? n : DEFAULT_VAT_PERCENT;
+  } catch (e) {
+    return DEFAULT_VAT_PERCENT;
+  }
+}
+// ضريبة سطر واحد: بتتحسب من إجمالي السطر لو السطر عليه ضريبة
+export function lineVat(lineTotalPiastres, percent, enabled) {
+  if (!enabled) return 0;
+  const p = Number(percent) || 0;
+  if (p <= 0) return 0;
+  return Math.round(Number(lineTotalPiastres || 0) * p / 100);
+}
+
+export async function parkInvoice({ kind, header, lines, totals, draftId }, user) {
+  if (kind !== "sale" && kind !== "purchase") throw new Error("نوع الفاتورة غير معروف.");
+  if (!lines || !lines.length) throw new Error("مفيش سطور تتحفظ.");
+  const ref = draftId ? doc(db, COL.drafts, draftId) : doc(collection(db, COL.drafts));
+  // بنخزّن نسخة نضيفة من السطور (أرقام بس)
+  const cleanLines = lines.map((l) => ({
+    itemId: l.itemId || "",
+    itemName: l.itemName || "",
+    itemCode: l.itemCode || "",
+    sackWeightGrams: Math.round(Number(l.sackWeightGrams || 0)),
+    unit: l.unit || "sack",
+    unitName: l.unitName || "شيكارة",
+    unitGrams: Math.round(Number(l.unitGrams || l.sackWeightGrams || 0)),
+    qtyUnits: Number(l.qtyUnits || 0),
+    qtySacks: Number(l.qtySacks || 0),
+    weightGrams: Math.round(Number(l.weightGrams || 0)),
+    sackPricePiastres: Math.round(Number(l.sackPricePiastres || 0)),
+    kiloPricePiastres: Math.round(Number(l.kiloPricePiastres || 0)),
+    unitPricePiastres: Math.round(Number(l.unitPricePiastres || 0)),
+    totalPiastres: Math.round(Number(l.totalPiastres || 0)),
+    vat: l.vat !== false,
+    vatPercent: Number(l.vatPercent || 0),
+    vatPiastres: Math.round(Number(l.vatPiastres || 0)),
+    serials: Array.isArray(l.serials) ? l.serials.slice(0, 500) : [],
+    noSerials: !!l.noSerials
+  }));
+  await setDoc(ref, {
+    kind,
+    status: "parked",
+    header: header || {},
+    lines: cleanLines,
+    totals: {
+      subtotal: Math.round(Number((totals && totals.subtotal) || 0)),
+      discount: Math.round(Number((totals && totals.discount) || 0)),
+      tax: Math.round(Number((totals && totals.tax) || 0)),
+      net: Math.round(Number((totals && totals.net) || 0)),
+      paid: Math.round(Number((totals && totals.paid) || 0))
+    },
+    parkedAt: serverTimestamp(),
+    parkedBy: user.uid,
+    parkedByName: user.name || "",
+    parkedByEmail: user.email || ""
+  });
+  return ref.id;
+}
+
+export async function deleteParkedInvoice(id) {
+  await deleteDoc(doc(db, COL.drafts, id));
 }
 
 // ============================================================

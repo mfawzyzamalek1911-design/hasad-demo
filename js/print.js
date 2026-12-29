@@ -45,6 +45,8 @@ function buildDoc({ kind, invoice, lines, shop, format }) {
   const party = isSale ? invoice.customerName : invoice.supplierName;
   const total = Number(isSale ? invoice.netPiastres : invoice.netPiastres) || 0;
   const discount = Number(invoice.discountPiastres || 0);
+  const vat = Number(invoice.vatPiastres || 0);
+  const vatRate = Number(invoice.vatRatePercent || 0);
   const subtotal = Number(invoice.subtotalPiastres || 0);
   const paid = Number(invoice.paidPiastres || 0);
   const due = Math.max(0, total - paid);
@@ -73,6 +75,7 @@ function buildDoc({ kind, invoice, lines, shop, format }) {
     <div class="p-tot">
       <div class="row"><span>الإجمالي</span><b>${money(subtotal)}</b></div>
       <div class="row"><span>الخصم</span><b>${money(discount)}</b></div>
+      ${vat > 0 ? `<div class="row"><span>ضريبة القيمة المضافة${vatRate ? " " + num(vatRate) + "%" : ""}</span><b>${money(vat)}</b></div>` : ""}
       <div class="net"><span>الصافي</span><span>${money(total)} ج.م</span></div>
       <div class="row" style="margin-top:6px"><span>المدفوع</span><b>${money(paid)}</b></div>
       <div class="row"><span>الباقي</span><b>${money(due)}</b></div>

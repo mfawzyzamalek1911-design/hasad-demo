@@ -54,6 +54,12 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
           <input class="input mono" id="if-salekiloprice" value="—" readonly></div>
         <div class="field"><label class="lbl">الحد الأدنى (شكارة)</label>
           <input class="input mono" id="if-min" inputmode="numeric" value="${item ? num(item.minSacks) : "0"}"></div>
+        <div class="field"><label class="lbl">ضريبة القيمة المضافة</label>
+          <label class="check" style="display:flex;align-items:center;gap:8px;font-size:12.5px;padding-top:6px">
+            <input type="checkbox" id="if-vat" ${item ? (item.vat === false ? "" : "checked") : "checked"}>
+            <span>الصنف عليه ضريبة قيمة مضافة</span>
+          </label>
+          <span class="hint">لو شلت العلامة، الصنف ده مبيدفعش ضريبة في البيع ولا الشراء ولا في التقارير.</span></div>
       </div>
       <p style="font-size:11.5px;color:var(--ink-3);line-height:1.8">
         سعر الكيلو = سعر الشكارة ÷ وزن الشكارة، والبرنامج بيحسبه لوحده (شراء وبيع).
@@ -104,7 +110,8 @@ export function itemForm({ ctx, item = null, warehouses, suppliers, existingCode
       units: [], defaultUnit: "sack",
       sackPricePiastres: sackPrice, saleSackPricePiastres: salePrice,
       supplierId: supplierId || "", supplierName: supplier ? supplier.name : "",
-      warehouseId, warehouseName: warehouse.name, minSacks
+      warehouseId, warehouseName: warehouse.name, minSacks,
+      vat: !!m.body.querySelector("#if-vat").checked
     };
     const btn = m.foot.querySelector("#if-save");
     btn.disabled = true;
