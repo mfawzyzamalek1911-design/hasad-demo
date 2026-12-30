@@ -6,8 +6,8 @@
 import {
   db, COL, collection, doc, onSnapshot, query, orderBy, limit,
   stockValueOf, avgCostOf, canSellRole, canBuyRole, can
-} from "../db.js?b=2026-12-30c";
-import { esc, money, kg, num, fmtDate, fmtDateTime, todayISO, openModal } from "../util.js?b=2026-12-30c";
+} from "../db.js?b=2026-12-30d";
+import { esc, money, kg, num, fmtDate, fmtDateTime, todayISO, openModal } from "../util.js?b=2026-12-30d";
 
 const KIND_LABEL = { purchase: "مشتريات", sale: "بيع", payment: "دفعة", manual: "يدوية", cancel: "إلغاء", return: "مرتجع" };
 const KIND_PILL = { purchase: "warn", sale: "ok", payment: "info", manual: "mute", cancel: "bad", return: "warn" };

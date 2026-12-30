@@ -3,18 +3,18 @@
 // الرصيد بيتغيّر بس من المشتريات والبيع، مش بيتعدل بإيد.
 // ============================================================
 
-import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js?b=2026-12-30c";
-import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate, fmtDateTime } from "../util.js?b=2026-12-30c";
+import { db, COL, collection, onSnapshot, getDocs, query, where } from "../db.js?b=2026-12-30d";
+import { esc, money, kg, num, emptyState, openModal, toast, toastError, parseKg, parseMoney, confirmBox, fmtDate, fmtDateTime } from "../util.js?b=2026-12-30d";
 
 const timeOf = (ts) => { const v = ts ? fmtDateTime(ts) : ""; return v ? v.split(" ").slice(1).join(" ") : "—"; };
 import {
   valueOfWeight as valOfWeight, adjustStock, resetWarehouseStock, updateItemSalePrice,
   kiloPrice, avgCostOf, stockValueOf,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, qtyLabel, unitPriceOf
-} from "../db.js?b=2026-12-30c";
-import { loadWarehouses, loadPartners } from "../lookups.js?b=2026-12-30c";
-import { itemForm } from "../forms.js?b=2026-12-30c";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30c";
+} from "../db.js?b=2026-12-30d";
+import { loadWarehouses, loadPartners } from "../lookups.js?b=2026-12-30d";
+import { itemForm } from "../forms.js?b=2026-12-30d";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30d";
 
 export async function render(el, ctx) {
   const store = { items: [], stock: {}, warehouses: [] };

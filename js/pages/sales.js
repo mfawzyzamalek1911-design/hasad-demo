@@ -8,13 +8,13 @@ import {
   createSale, valueOfWeight, isAdmin, cancelSale,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js?b=2026-12-30c";
+} from "../db.js?b=2026-12-30d";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
-} from "../util.js?b=2026-12-30c";
-import { printDialog } from "../print.js?b=2026-12-30c";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30c";
+} from "../util.js?b=2026-12-30d";
+import { printDialog } from "../print.js?b=2026-12-30d";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30d";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -24,6 +24,7 @@ export async function render(el, ctx) {
   const store = { sales: [], items: [], stock: {}, customers: [], warehouses: [], lines: [], draftId: null };
   const unsubs = [];
   let view = "new";        // new = فاتورة جديدة | list = آخر الفواتير
+  let taxMode = "invoice"; // invoice = ضريبة على إجمالي الفاتورة | line = على كل صنف
   let showCancelled = false;
   let filterQ = "";
   let filterWh = "";
@@ -98,22 +99,26 @@ export async function render(el, ctx) {
         </div>
 
         <div class="invoice-panel">
-          <div class="card">
-            <div class="card-head">
-              <div class="card-title">الفاتورة الحالية</div>
-              <span class="code" id="inv-no">جديدة</span>
-            </div>
-            <div class="card-body" style="padding:12px">
-              <div class="field" style="margin-bottom:9px">
-                <label class="lbl">العميل</label>
-                <select class="input" id="h-customer"><option value="">عميل نقدي (بدون حساب)</option></select>
+          <div class="inv-card">
+            <div class="inv-band">
+              <span class="inv-band-t">الفاتورة الحالية</span>
+              <div class="inv-band-acts">
+                <button class="inv-band-ico" id="print-sale" title="طباعة">${I.print || "طباعة"}</button>
+                <button class="inv-band-ico" id="clear-sale" title="تفريغ">تفريغ</button>
+                <button class="inv-band-btn" id="reset-sale">+ فاتورة جديدة</button>
               </div>
-              <div class="field" style="margin-bottom:9px" id="walkin-field">
+            </div>
+
+            <div class="inv-sec">
+              <div class="inv-sec-t">العميل والدفع</div>
+              <select class="input" id="h-customer"><option value="">عميل نقدي (بدون حساب)</option></select>
+              <button class="inv-link" id="toggle-walkin">إضافة اسم للطباعة</button>
+              <div class="field" id="walkin-field" style="margin-top:8px">
                 <label class="lbl">اسم العميل النقدي</label>
                 <input class="input" id="h-custname" value="عميل نقدي" placeholder="عميل نقدي">
                 <span class="hint">الفاتورة بتتسجل على الاسم ده، وتلاقيه في شاشة العملاء بكشف حسابه.</span>
               </div>
-              <div class="fields" style="grid-template-columns:1fr 1fr">
+              <div class="inv-grid2">
                 <div class="field"><label class="lbl">طريقة الدفع</label>
                   <select class="input" id="h-paytype">
                     <option value="cash">نقدي</option>
@@ -121,24 +126,39 @@ export async function render(el, ctx) {
                     <option value="partial">دفعة</option>
                   </select></div>
                 <div class="field"><label class="lbl">المدفوع الآن</label>
-                  <input class="input mono" id="h-paid" inputmode="decimal" placeholder="0" readonly></div>
+                  <div class="pay-row">
+                    <input class="input mono" id="h-paid" inputmode="decimal" placeholder="0" readonly>
+                    <button class="pay-chip" id="pay-full">دفع كامل</button>
+                  </div></div>
               </div>
+              <div class="inv-due">المتبقي: <b id="due-val">0.00 ج.م</b></div>
             </div>
-            <div class="inv-lines" id="inv-lines"></div>
-            <div class="card-body" style="padding:10px 12px">
+
+            <div class="inv-sec">
+              <div class="inv-sec-t">الأصناف</div>
+              <div class="inv-lines" id="inv-lines"></div>
+              <button class="inv-add" id="add-hint">+ إضافة صنف</button>
+            </div>
+
+            <div class="inv-sec">
+              <div class="inv-sec-t">ملخص الفاتورة والملاحظات</div>
+              <div class="field"><label class="lbl">ملاحظات</label>
+                <input class="input" id="h-note" placeholder="ملاحظة على الفاتورة…"></div>
+              <div class="totals" id="totals"></div>
+              <div class="tax-mode">
+                <span class="tm-l">طريقة حساب الضريبة</span>
+                <div class="tm-chips">
+                  <button type="button" class="tm-chip ${taxMode === "invoice" ? "on" : ""}" data-tm="invoice">إجمالي الفاتورة</button>
+                  <button type="button" class="tm-chip ${taxMode === "line" ? "on" : ""}" data-tm="line">على كل صنف</button>
+                </div>
+              </div>
               <div class="field"><label class="lbl">الخصم (ج.م)</label>
                 <input class="input mono" id="h-discount" inputmode="decimal" placeholder="0"></div>
-              <div class="field" style="margin-top:8px"><label class="lbl">ملاحظات</label>
-                <input class="input" id="h-note" placeholder="ملاحظة على الفاتورة"></div>
             </div>
-            <div class="totals" id="totals"></div>
-            <div class="card-body" style="padding:10px 12px;border-top:1px solid var(--line-2)">
-              <button class="btn primary" id="save-sale" style="width:100%;justify-content:center;height:40px">إتمام البيع</button>
-              <div style="display:flex;gap:8px;margin-top:8px">
-                <button class="btn" id="park-sale" style="flex:1;justify-content:center">تعليق</button>
-                <button class="btn" id="clear-sale" style="flex:1;justify-content:center">تفريغ</button>
-                <button class="btn" id="print-sale" style="flex:1;justify-content:center">طباعة</button>
-              </div>
+
+            <div class="inv-foot">
+              <button class="btn primary" id="save-sale">إتمام الفاتورة</button>
+              <button class="btn" id="park-sale">حفظ مسودة</button>
             </div>
           </div>
         </div>
@@ -147,6 +167,31 @@ export async function render(el, ctx) {
     root.querySelector("#chip-new").onclick = () => { if (view !== "new") paintNew(); };
     root.querySelector("#chip-list").onclick = () => paintList();
     root.querySelector("#reset-sale").onclick = () => { store.lines = []; paintNew(); };
+    const tmBtns = root.querySelectorAll(".tm-chip");
+    tmBtns.forEach((b) => {
+      b.onclick = () => {
+        taxMode = b.dataset.tm;
+        tmBtns.forEach((x) => x.classList.toggle("on", x === b));
+        paintLines(); paintTotals();
+      };
+    });
+    const addHint = root.querySelector("#add-hint");
+    if (addHint) addHint.onclick = () => { const q = root.querySelector("#q"); if (q) { q.focus(); q.scrollIntoView({ block: "center", behavior: "smooth" }); } };
+    const payFull = root.querySelector("#pay-full");
+    if (payFull) payFull.onclick = () => {
+      const t = totals();
+      root.querySelector("#h-paytype").value = "partial";
+      const paid = root.querySelector("#h-paid");
+      paid.removeAttribute("readonly");
+      paid.value = money(t.net);
+      syncPaid(); paintTotals();
+    };
+    const tw = root.querySelector("#toggle-walkin");
+    if (tw) tw.onclick = () => {
+      const f = root.querySelector("#walkin-field");
+      if (!f) return;
+      f.style.display = (f.style.display === "none" || !f.style.display) ? "block" : "none";
+    };
     root.querySelector("#clear-sale").onclick = () => { store.lines = []; store.draftId = null; paintLines(); };
     // تعليق الفاتورة: بتتحفظ زي ما هي من غير أي أثر على المخزون أو الخزنة
     root.querySelector("#park-sale").onclick = async () => {
@@ -464,6 +509,29 @@ export async function render(el, ctx) {
   function lineVatOf(l) {
     return lineVat(lineTotal(l), vatRate, l.vat !== false);
   }
+  // ضريبة كل سطر حسب طريقة الحساب المختارة:
+  // على إجمالي الفاتورة = ضريبة واحدة على (الإجمالي - الخصم) وتتوزّع على السطور بالنِسَب،
+  // على كل صنف = ضريبة كل سطر لوحده حسب علامة الضريبة بتاعته.
+  function vatAmounts() {
+    if (!vatRate) return store.lines.map(() => 0);
+    if (taxMode === "line") return store.lines.map((l) => lineVatOf(l));
+    const subtotal = store.lines.reduce((a, l) => a + lineTotal(l), 0);
+    const discEl = root.querySelector("#h-discount");
+    const discount = discEl ? (parseMoney(discEl.value) || 0) : 0;
+    const base = Math.max(0, subtotal - discount);
+    const totalVat = Math.round(base * vatRate / 100);
+    const per = store.lines.map((l) => lineTotal(l));
+    const sum = per.reduce((a, b) => a + b, 0) || 1;
+    const out = per.map((t) => Math.round(totalVat * t / sum));
+    const diff = totalVat - out.reduce((a, b) => a + b, 0);
+    if (out.length) out[out.length - 1] += diff;
+    return out;
+  }
+  function vatOfLine(l) {
+    const i = store.lines.indexOf(l);
+    if (i < 0) return 0;
+    return vatAmounts()[i] || 0;
+  }
   // لما يتغيّر سعر الوحدة، بنرجّعه لسعر الشيكارة، والكيلو بيتحسب منها
   function setUnitPrice(l, value) {
     const v = Math.round(value);
@@ -486,25 +554,31 @@ export async function render(el, ctx) {
       const shown = unit === "sack" ? (l.weightGrams / (l.sackWeightGrams || 1000)) : (l.weightGrams / 1000);
       return `<div class="inv-line" data-line="${i}">
         <div class="il-top">
-          <span class="nm">${esc(l.itemName)}<small>${esc(l.itemCode)}</small></span>
+          <span class="nm"><b class="nm-pill">${esc(l.itemName)}</b><small>${esc(l.itemCode)}</small></span>
           <button class="x" data-del="${i}" title="إزالة السطر">✕</button>
         </div>
-        <div class="il-edit">
-          <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية">
-          <div class="unit-sw">
-            ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
-          </div>
-          <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}">
-          <span class="il-total" data-t="${i}">${money(lineTotal(l))}</span>
+        <div class="il-fields">
+          <label class="ilf"><span class="ilf-l">الكمية</span>
+            <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية"></label>
+          <div class="ilf"><span class="ilf-l">الوحدة</span>
+            <div class="unit-sw">
+              ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
+            </div></div>
+          <label class="ilf"><span class="ilf-l">السعر</span>
+            <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}"></label>
+          <div class="ilf ilf-total"><span class="ilf-l">الإجمالي</span>
+            <b class="il-total" data-t="${i}">${money(lineTotal(l))}</b></div>
         </div>
         <div class="il-sub">
-          <span>وزن الشيكارة ${kg(Number(l.sackWeightGrams || 0))} كجم</span>
+          <span>الشيكارة = ${kg(Number(l.sackWeightGrams || 0))} كجم • سعر الكيلو: ${money(Number(l.kiloPricePiastres || 0))} ج.م</span>
           <span>إجمالي الوزن ${kg(l.weightGrams)} كجم</span>
         </div>
         ${vatRate > 0 ? `<label class="il-vat">
-          <input type="checkbox" data-vat="${i}" ${l.vat !== false ? "checked" : ""}>
+          ${taxMode === "line"
+            ? `<input type="checkbox" data-vat="${i}" ${l.vat !== false ? "checked" : ""}>`
+            : `<input type="checkbox" checked disabled>`}
           <span>ضريبة القيمة المضافة ${num(vatRate)}%</span>
-          <b data-vatamt="${i}">${money(lineVatOf(l))}</b>
+          <b data-vatamt="${i}">${money(vatOfLine(l))}</b>
         </label>` : ""}
       </div>`;
     }).join("");
@@ -584,10 +658,9 @@ export async function render(el, ctx) {
     if (tot) tot.textContent = money(lineTotal(l));
     const sub = row.querySelector(".il-sub");
     if (sub) {
-      sub.firstElementChild.textContent = "وزن الشيكارة " + kg(Number(l.sackWeightGrams || 0)) + " كجم";
+      sub.firstElementChild.textContent = "الشيكارة = " + kg(Number(l.sackWeightGrams || 0))
+        + " كجم • سعر الكيلو: " + money(Number(l.kiloPricePiastres || 0)) + " ج.م";
       sub.lastElementChild.textContent = "إجمالي الوزن " + kg(l.weightGrams) + " كجم";
-      const ul = row.querySelector(".ilf-u");
-      if (ul) ul.textContent = unitName(l);
     }
     const vatAmt = row.querySelector(`[data-vatamt="${i}"]`);
     if (vatAmt) vatAmt.textContent = money(lineVatOf(l));
@@ -597,7 +670,7 @@ export async function render(el, ctx) {
     const subtotal = store.lines.reduce((s, l) => s + lineTotal(l), 0);
     const discountEl = root.querySelector("#h-discount");
     const discount = discountEl ? parseMoney(discountEl.value) || 0 : 0;
-    const vat = store.lines.reduce((a, l) => a + lineVatOf(l), 0);
+    const vat = vatAmounts().reduce((a, b) => a + b, 0);
     const net = subtotal - discount + vat;
     const typeEl = root.querySelector("#h-paytype");
     const type = typeEl ? typeEl.value : "cash";
@@ -622,20 +695,21 @@ export async function render(el, ctx) {
     const t = totals();
     const totalWeight = store.lines.reduce((s, l) => s + l.weightGrams, 0);
     box.innerHTML = `
-      <div class="tot-row"><span class="k">الإجمالي</span><span class="v">${money(t.subtotal)}</span></div>
+      <div class="tot-row"><span class="k">المجموع الفرعي</span><span class="v">${money(t.subtotal)}</span></div>
       <div class="tot-row"><span class="k">الخصم</span><span class="v">${money(t.discount)}</span></div>
       ${vatRate > 0 ? `<div class="tot-row"><span class="k">ضريبة القيمة المضافة ${num(vatRate)}%</span><span class="v">${money(t.vat)}</span></div>` : ""}
-      <div class="tot-row net"><span class="k">الصافي المطلوب</span><span class="v">${money(t.net)}</span></div>
-      <div class="tot-row" style="padding-top:9px"><span class="k">المدفوع</span><span class="v">${money(t.paid)}</span></div>
+      <div class="tot-row net"><span class="k">الإجمالي النهائي</span><span class="v">${money(t.net)} ج.م</span></div>
+      <div class="tot-row"><span class="k">المدفوع</span><span class="v">${money(t.paid)}</span></div>
       <div class="tot-row"><span class="k">الباقي على العميل</span><span class="v" style="color:${t.due > 0 ? "var(--red)" : "var(--ink)"};font-weight:700">${money(t.due)}</span></div>
-      <div style="margin-top:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:11.5px;color:var(--ink-2)">
+      <div class="tot-note">
         الوزن المتبقي بعد البيع: <b>${kg(totalWeight)} كجم</b> من ${num(store.lines.length)} صنف
         ${store.lines.map((l) => {
           const rest = Math.max(0, (l.availableGrams - l.weightGrams)) / (l.sackWeightGrams || 1);
-          return `<div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px">
-            <span>${esc(l.itemName)}</span><b>${rest.toFixed(2)} شكارة</b></div>`;
+          return `<div class="tot-note-r"><span>${esc(l.itemName)}</span><b>${rest.toFixed(2)} شكارة</b></div>`;
         }).join("")}
       </div>`;
+    const dueEl = root.querySelector("#due-val");
+    if (dueEl) dueEl.textContent = money(t.due) + " ج.م";
   }
 
   async function save() {
@@ -689,7 +763,7 @@ export async function render(el, ctx) {
           itemId: l.itemId, weightGrams: l.weightGrams,
           kiloPricePiastres: l.kiloPricePiastres,
           totalPiastres: lineTotal(l), // الإجمالي محسوب من سعر الوحدة اللي كتبه
-          vatPiastres: lineVatOf(l)
+          vatPiastres: vatOfLine(l)
         })),
         user: ctx.profile
       });

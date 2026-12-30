@@ -6,11 +6,11 @@
 import {
   db, COL, collection, getDocs, query, where, onSnapshot, isAdmin, stockValueOf, avgCostOf,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit
-} from "../db.js?b=2026-12-30c";
+} from "../db.js?b=2026-12-30d";
 import {
   esc, money, kg, num, fmtDate, fmtDateTime, todayISO, firstOfMonthISO, emptyState, toast, toastError
-} from "../util.js?b=2026-12-30c";
-import { openRangePicker } from "../datepick.js?b=2026-12-30c";
+} from "../util.js?b=2026-12-30d";
+import { openRangePicker } from "../datepick.js?b=2026-12-30d";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
