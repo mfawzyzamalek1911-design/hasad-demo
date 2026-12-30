@@ -3,8 +3,8 @@
 // الفاتورة بتطلع كدوكيومنت لوحده (مفيش قائمة جانبية ولا أزرار على الورق).
 // ============================================================
 
-import { db, COL, doc, getDoc } from "./db.js?b=2026-12-30b";
-import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js?b=2026-12-30b";
+import { db, COL, doc, getDoc } from "./db.js?b=2026-12-30c";
+import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js?b=2026-12-30c";
 
 const PAY_LABEL = { credit: "آجل", cash: "نقدي", partial: "دفعة" };
 
@@ -25,7 +25,10 @@ function lineRows(lines) {
     const sacks = sackW ? weight / sackW : 0;
     const total = Number(l.totalPiastres || 0);
     // الفاتورة بالشيكارة: الكمية بالشيكارة والسعر للشيكارة
-    const sackPrice = Number(l.sackPricePiastres || 0) || (sacks ? Math.round(total / sacks) : 0);
+    const kilo = Number(l.kiloPricePiastres || 0);
+    const sackPrice = Number(l.sackPricePiastres || 0)
+      || (kilo && sackW ? Math.round(kilo * sackW / 1000) : 0)
+      || (sacks ? Math.round(total / sacks) : 0);
     return `<tr>
       <td>${esc(l.itemName || "")}<div style="font-size:9.5px;color:#6b7c73">${esc(l.itemCode || "")}${weight ? " · " + kg(weight) + " كجم" : ""}</div></td>
       <td class="num">${sackW ? sacks.toFixed(2) : "—"}</td>

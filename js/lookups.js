@@ -2,7 +2,7 @@
 // قراءة القوائم اللي بتتكرر في أكتر من صفحة (مخازن، موردين، عملاء).
 // ============================================================
 
-import { db, COL, collection, getDocs, query, orderBy } from "./db.js?b=2026-12-30b";
+import { db, COL, collection, getDocs, query, orderBy } from "./db.js?b=2026-12-30c";
 
 export async function loadWarehouses() {
   const snap = await getDocs(query(collection(db, COL.warehouses), orderBy("name")));

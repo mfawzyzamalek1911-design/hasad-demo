@@ -8,13 +8,13 @@ import {
   createSale, valueOfWeight, isAdmin, cancelSale,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js?b=2026-12-30b";
+} from "../db.js?b=2026-12-30c";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
-} from "../util.js?b=2026-12-30b";
-import { printDialog } from "../print.js?b=2026-12-30b";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30b";
+} from "../util.js?b=2026-12-30c";
+import { printDialog } from "../print.js?b=2026-12-30c";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30c";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -991,6 +991,18 @@ export async function render(el, ctx) {
     });
   }
 
+  // سعر الشيكارة في سطر محفوظ: بياخده من السطر، وإلا من سعر الكيلو × وزن الشيكارة، وإلا الإجمالي ÷ عدد الشكاير
+  function sackPriceOfLine(l) {
+    const direct = Number(l.sackPricePiastres || 0);
+    if (direct) return direct;
+    const kilo = Number(l.kiloPricePiastres || 0);
+    const sackW = Number(l.sackWeightGrams || 0);
+    if (kilo && sackW) return Math.round(kilo * sackW / 1000);
+    const w = Number(l.weightGrams || 0);
+    const sacks = sackW ? w / sackW : 0;
+    return sacks ? Math.round(Number(l.totalPiastres || 0) / sacks) : 0;
+  }
+
   async function showSale(s) {
     const snap = await getDocs(collection(db, COL.sales, s.id, "lines"));
     const lines = snap.docs.map((d) => d.data());
@@ -1011,7 +1023,7 @@ export async function render(el, ctx) {
             <td class="item-name">${esc(l.itemName)}<div class="cell-sub nowrap">${esc(l.itemCode)}${(l.serialsUsed || []).length ? " · سيريال: " + esc(l.serialsUsed.join("، ")) : ""}${Number(l.returnedWeightGrams || 0) > 0 ? " · مرتجع " + kg(l.returnedWeightGrams) + " كجم" : ""}</div>
               <div class="m-sub">${kg(l.weightGrams)} كجم</div></td>
             <td class="num" data-l="الكمية (شيكارة)">${(Number(l.weightGrams || 0) / (Number(l.sackWeightGrams || 0) || 1)).toFixed(2)}</td>
-            <td class="num" data-l="سعر الشيكارة">${money(Number(l.sackPricePiastres || 0))}</td>
+            <td class="num" data-l="سعر الشيكارة">${money(sackPriceOfLine(l))}</td>
             <td class="total-cell" data-l="الإجمالي">${money(l.totalPiastres)}</td>
           </tr>`).join("")}</tbody>
         </table></div>

@@ -3,9 +3,9 @@
 // وطريقة إضافة مستخدم جديد من شاشة المستخدمين.
 // ============================================================
 
-import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js?b=2026-12-30b";
-import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js?b=2026-12-30b";
-import { warehouseForm } from "../forms.js?b=2026-12-30b";
+import { db, COL, collection, doc, onSnapshot, query, orderBy, isAdmin, getDocs, getDoc, setDoc, serverTimestamp } from "../db.js?b=2026-12-30c";
+import { esc, emptyState, toast, toastError, confirmSummary } from "../util.js?b=2026-12-30c";
+import { warehouseForm } from "../forms.js?b=2026-12-30c";
 
 export async function render(el, ctx) {
   const admin = isAdmin(ctx.profile);
