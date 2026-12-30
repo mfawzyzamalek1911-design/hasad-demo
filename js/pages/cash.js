@@ -4,11 +4,11 @@
 // وفيه حركة يدوية (إيداع أو صرف) بملاحظة إجبارية.
 // ============================================================
 
-import { db, COL, collection, doc, onSnapshot, query, orderBy, limit, addCashMovement, cancelCashMovement } from "../db.js?b=2026-12-29z";
+import { db, COL, collection, doc, onSnapshot, query, orderBy, limit, addCashMovement, cancelCashMovement } from "../db.js?b=2026-12-30a";
 import {
   openModal, toast, toastError, esc, money, num, parseMoney, emptyState,
   todayISO, fmtDate, fmtDateTime, confirmSummary, cancelReasonDialog
-} from "../util.js?b=2026-12-29z";
+} from "../util.js?b=2026-12-30a";
 
 const KIND_LABEL = { purchase: "مشتريات", sale: "بيع", payment: "دفعة", manual: "يدوي" };
 

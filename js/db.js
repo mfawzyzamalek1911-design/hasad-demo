@@ -15,7 +15,7 @@ import {
   runTransaction, writeBatch, Timestamp, signInWithEmailAndPassword,
   signOut, onAuthStateChanged, setPersistence, browserLocalPersistence,
   createUserWithEmailAndPassword
-} from "./backend.js?b=2026-12-29z";
+} from "./backend.js?b=2026-12-30a";
 
 export {
   app, auth, db, collection, doc, getDoc, getDocs, setDoc, updateDoc,

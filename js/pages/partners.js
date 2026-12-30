@@ -8,12 +8,12 @@
 import {
   db, COL, collection, doc, onSnapshot, getDocs, query, where, orderBy,
   addPayment
-} from "../db.js?b=2026-12-29z";
+} from "../db.js?b=2026-12-30a";
 import {
   openModal, toast, toastError, esc, money, num, parseMoney, emptyState,
   todayISO, fmtDate, fmtDateTime, initials
-} from "../util.js?b=2026-12-29z";
-import { partnerForm } from "../forms.js?b=2026-12-29z";
+} from "../util.js?b=2026-12-30a";
+import { partnerForm } from "../forms.js?b=2026-12-30a";
 
 export async function render(el, ctx, kind, opts = {}) {
   const isSup = kind === "suppliers";

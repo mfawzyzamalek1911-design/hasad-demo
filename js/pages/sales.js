@@ -8,13 +8,13 @@ import {
   createSale, valueOfWeight, isAdmin, cancelSale,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js?b=2026-12-29z";
+} from "../db.js?b=2026-12-30a";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
-} from "../util.js?b=2026-12-29z";
-import { printDialog } from "../print.js?b=2026-12-29z";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29z";
+} from "../util.js?b=2026-12-30a";
+import { printDialog } from "../print.js?b=2026-12-30a";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30a";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -335,9 +335,9 @@ export async function render(el, ctx) {
         ${noSalePrice
           ? `<div class="price" style="color:var(--red);font-size:12px;font-weight:700">مفيش سعر بيع مسجل</div>
              <div class="avail" style="font-size:10.5px;color:var(--ink-3)"><span>حدّده من شاشة المخزون</span></div>`
-          : `<div class="price"><b>${money(unitPriceOf(itemDefaultUnit(it), Number(it.saleSackPricePiastres || 0), it))}</b><span>ج.م / ${esc(itemDefaultUnit(it).name)}</span></div>`}
-        <div class="avail"><span>المتاح</span><span><b>${qtyInUnit(w, itemDefaultUnit(it)).toFixed(2)}</b> ${esc(itemDefaultUnit(it).name)}</span></div>
-        <div class="avail" style="font-size:10px;color:var(--ink-3)"><span></span><span>${kg(w)} كجم · ${money(saleKilo)} / كيلو</span></div>
+          : `<div class="price"><b>${money(Number(it.saleSackPricePiastres || 0))}</b><span>ج.م / شيكارة</span></div>`}
+        <div class="avail"><span>المتاح</span><span><b>${sacks.toFixed(2)}</b> شيكارة</span></div>
+        <div class="avail" style="font-size:10px;color:var(--ink-3)"><span></span><span>${kg(w)} كجم في المخزن</span></div>
         <div class="bar2"><i class="${low ? "low" : ""}" style="width:${pct}%"></i></div>
         <button class="add" data-add="${it.id}" ${w <= 0 ? "disabled" : ""}>+ إضافة للفاتورة</button>
       </div>`;
@@ -489,17 +489,21 @@ export async function render(el, ctx) {
           <span class="nm">${esc(l.itemName)}<small>${esc(l.itemCode)}</small></span>
           <button class="x" data-del="${i}" title="إزالة السطر">✕</button>
         </div>
-        <div class="il-edit">
-          <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية">
-          <div class="unit-sw">
-            ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
-          </div>
-          <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}">
-          <span class="il-total" data-t="${i}">${money(lineTotal(l))}</span>
+        <div class="il-fields">
+          <label class="ilf"><span class="ilf-l">الكمية</span>
+            <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية"></label>
+          <div class="ilf"><span class="ilf-l">الوحدة</span>
+            <div class="unit-sw">
+              ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
+            </div></div>
+          <label class="ilf"><span class="ilf-l">سعر <b class="ilf-u">${esc(unitName(l))}</b></span>
+            <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}"></label>
+          <div class="ilf ilf-total"><span class="ilf-l">الإجمالي</span>
+            <b class="il-total" data-t="${i}">${money(lineTotal(l))}</b></div>
         </div>
         <div class="il-sub">
-          <span>${kg(l.weightGrams)} كجم${unit !== "kg" ? "" : " · " + (l.weightGrams / (l.sackWeightGrams || 1000)).toFixed(2) + " شيكارة"}</span>
-          <span>الشيكارة ${money(l.sackPricePiastres)} · الكيلو ${money(l.kiloPricePiastres)}</span>
+          <span>وزن الشيكارة ${kg(Number(l.sackWeightGrams || 0))} كجم</span>
+          <span>إجمالي الوزن ${kg(l.weightGrams)} كجم</span>
         </div>
         ${vatRate > 0 ? `<label class="il-vat">
           <input type="checkbox" data-vat="${i}" ${l.vat !== false ? "checked" : ""}>
@@ -584,12 +588,10 @@ export async function render(el, ctx) {
     if (tot) tot.textContent = money(lineTotal(l));
     const sub = row.querySelector(".il-sub");
     if (sub) {
-      sub.firstElementChild.textContent = l.unit === "kg"
-        ? (l.weightGrams / (l.sackWeightGrams || 1000)).toFixed(2) + " شكارة"
-        : kg(l.weightGrams) + " كجم";
-      sub.lastElementChild.textContent = l.unit === "kg"
-        ? "سعر الكيلو — الشكارة " + money(l.sackPricePiastres)
-        : "سعر الشكارة — الكيلو " + money(l.kiloPricePiastres);
+      sub.firstElementChild.textContent = "وزن الشيكارة " + kg(Number(l.sackWeightGrams || 0)) + " كجم";
+      sub.lastElementChild.textContent = "إجمالي الوزن " + kg(l.weightGrams) + " كجم";
+      const ul = row.querySelector(".ilf-u");
+      if (ul) ul.textContent = unitName(l);
     }
     const vatAmt = row.querySelector(`[data-vatamt="${i}"]`);
     if (vatAmt) vatAmt.textContent = money(lineVatOf(l));
@@ -1008,12 +1010,12 @@ export async function render(el, ctx) {
           <div><dt>وقت التسجيل</dt><dd>${fmtDateTime(s.createdAt)}</dd></div>
         </dl>
         <div class="table-wrap"><table class="doc-lines slines">
-          <thead><tr><th>الصنف</th><th style="width:110px">الوزن</th><th style="width:110px">سعر الكيلو</th><th style="width:120px">الإجمالي</th></tr></thead>
+          <thead><tr><th>الصنف</th><th style="width:120px">الكمية (شيكارة)</th><th style="width:120px">سعر الشيكارة</th><th style="width:120px">الإجمالي</th></tr></thead>
           <tbody>${lines.map((l) => `<tr>
             <td class="item-name">${esc(l.itemName)}<div class="cell-sub nowrap">${esc(l.itemCode)}${(l.serialsUsed || []).length ? " · سيريال: " + esc(l.serialsUsed.join("، ")) : ""}${Number(l.returnedWeightGrams || 0) > 0 ? " · مرتجع " + kg(l.returnedWeightGrams) + " كجم" : ""}</div>
-              <div class="m-sub">${kg(l.weightGrams)} كجم · ${money(l.kiloPricePiastres)} / كيلو</div></td>
-            <td class="num" data-l="الوزن (كجم)">${kg(l.weightGrams)}</td>
-            <td class="num" data-l="سعر الكيلو">${money(l.kiloPricePiastres)}</td>
+              <div class="m-sub">${kg(l.weightGrams)} كجم</div></td>
+            <td class="num" data-l="الكمية (شيكارة)">${(Number(l.weightGrams || 0) / (Number(l.sackWeightGrams || 0) || 1)).toFixed(2)}</td>
+            <td class="num" data-l="سعر الشيكارة">${money(Number(l.sackPricePiastres || 0))}</td>
             <td class="total-cell" data-l="الإجمالي">${money(l.totalPiastres)}</td>
           </tr>`).join("")}</tbody>
         </table></div>

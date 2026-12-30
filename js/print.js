@@ -3,8 +3,8 @@
 // الفاتورة بتطلع كدوكيومنت لوحده (مفيش قائمة جانبية ولا أزرار على الورق).
 // ============================================================
 
-import { db, COL, doc, getDoc } from "./db.js?b=2026-12-29z";
-import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js?b=2026-12-29z";
+import { db, COL, doc, getDoc } from "./db.js?b=2026-12-30a";
+import { esc, money, kg, num, fmtDate, openModal, toast } from "./util.js?b=2026-12-30a";
 
 const PAY_LABEL = { credit: "آجل", cash: "نقدي", partial: "دفعة" };
 
@@ -24,14 +24,12 @@ function lineRows(lines) {
     const sackW = Number(l.sackWeightGrams || 0);
     const sacks = sackW ? weight / sackW : 0;
     const total = Number(l.totalPiastres || 0);
-    // الكمية بالوحدة اللي السطر اتكتب بيها (الشيكارة هي الأصل)
-    const qty = l.qtyUnits !== undefined ? Number(l.qtyUnits) : sacks;
-    const unitName = l.unitName || "شيكارة";
+    // الفاتورة بالشيكارة: الكمية بالشيكارة والسعر للشيكارة
+    const sackPrice = Number(l.sackPricePiastres || 0) || (sacks ? Math.round(total / sacks) : 0);
     return `<tr>
-      <td>${esc(l.itemName || "")}<div style="font-size:9.5px;color:#6b7c73">${esc(l.itemCode || "")}</div></td>
-      <td class="num">${sackW || l.qtyUnits !== undefined ? qty.toFixed(2) + " " + esc(unitName) : "—"}</td>
-      <td class="num">${kg(weight)}</td>
-      <td class="num">${money(l.kiloPricePiastres)}</td>
+      <td>${esc(l.itemName || "")}<div style="font-size:9.5px;color:#6b7c73">${esc(l.itemCode || "")}${weight ? " · " + kg(weight) + " كجم" : ""}</div></td>
+      <td class="num">${sackW ? sacks.toFixed(2) : "—"}</td>
+      <td class="num">${money(sackPrice)}</td>
       <td class="num">${money(total)}</td>
     </tr>`;
   }).join("");
@@ -67,8 +65,8 @@ function buildDoc({ kind, invoice, lines, shop, format }) {
     </dl>
     <table>
       <thead><tr>
-        <th>الصنف</th><th style="width:80px">الكمية</th><th style="width:70px">كجم</th>
-        <th style="width:70px">سعر الكيلو</th><th style="width:80px">الإجمالي</th>
+        <th>الصنف</th><th style="width:95px">الكمية (شيكارة)</th>
+        <th style="width:95px">سعر الشيكارة</th><th style="width:85px">الإجمالي</th>
       </tr></thead>
       <tbody>${lineRows(lines)}</tbody>
     </table>

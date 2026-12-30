@@ -6,22 +6,22 @@ import {
   db, COL, auth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, doc, getDoc, setDoc, updateDoc, serverTimestamp,
   createUserWithEmailAndPassword
-} from "./db.js?b=2026-12-29z";
-import { toast, toastError, esc, initials, decorateButtons } from "./util.js?b=2026-12-29z";
-import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js?b=2026-12-29z";
+} from "./db.js?b=2026-12-30a";
+import { toast, toastError, esc, initials, decorateButtons } from "./util.js?b=2026-12-30a";
+import { canSeePage, roleLabel, permsAll, ensureDefaultRoles, can } from "./db.js?b=2026-12-30a";
 
-import * as home from "./pages/home.js?b=2026-12-29z";
-import * as purchases from "./pages/purchases.js?b=2026-12-29z";
-import * as stock from "./pages/stock.js?b=2026-12-29z";
-import * as sales from "./pages/sales.js?b=2026-12-29z";
-import * as returns from "./pages/returns.js?b=2026-12-29z";
-import * as pending from "./pages/pending.js?b=2026-12-29z";
-import * as partners from "./pages/partners.js?b=2026-12-29z";
-import * as cash from "./pages/cash.js?b=2026-12-29z";
-import * as reports from "./pages/reports.js?b=2026-12-29z";
-import * as settings from "./pages/settings.js?b=2026-12-29z";
-import * as users from "./pages/users.js?b=2026-12-29z";
-import * as roles from "./pages/roles.js?b=2026-12-29z";
+import * as home from "./pages/home.js?b=2026-12-30a";
+import * as purchases from "./pages/purchases.js?b=2026-12-30a";
+import * as stock from "./pages/stock.js?b=2026-12-30a";
+import * as sales from "./pages/sales.js?b=2026-12-30a";
+import * as returns from "./pages/returns.js?b=2026-12-30a";
+import * as pending from "./pages/pending.js?b=2026-12-30a";
+import * as partners from "./pages/partners.js?b=2026-12-30a";
+import * as cash from "./pages/cash.js?b=2026-12-30a";
+import * as reports from "./pages/reports.js?b=2026-12-30a";
+import * as settings from "./pages/settings.js?b=2026-12-30a";
+import * as users from "./pages/users.js?b=2026-12-30a";
+import * as roles from "./pages/roles.js?b=2026-12-30a";
 
 // كل صفحة في النظام: الاسم اللي في القائمة → العنوان + دالة الرسم
 const PAGES = {

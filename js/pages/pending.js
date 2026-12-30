@@ -6,13 +6,13 @@
 
 import {
   db, COL, collection, onSnapshot, orderBy, doc, getDoc
-} from "../db.js?b=2026-12-29z";
+} from "../db.js?b=2026-12-30a";
 import {
   esc, money, num, emptyState, toast, toastError, fmtDate, fmtDateTime,
   confirmSummary, confirmBox
-} from "../util.js?b=2026-12-29z";
-import { createSale, receivePurchase, deleteParkedInvoice, canSellRole, canBuyRole } from "../db.js?b=2026-12-29z";
-import { head, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-29z";
+} from "../util.js?b=2026-12-30a";
+import { createSale, receivePurchase, deleteParkedInvoice, canSellRole, canBuyRole } from "../db.js?b=2026-12-30a";
+import { head, kpi, kpiWrap, nav, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30a";
 
 const KIND_LABEL = { sale: "فاتورة مبيعات", purchase: "فاتورة مشتريات" };
 
