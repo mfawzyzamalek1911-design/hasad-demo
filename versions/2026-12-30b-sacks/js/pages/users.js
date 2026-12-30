@@ -7,10 +7,10 @@
 import {
   db, COL, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc,
   serverTimestamp, can, PERM_SECTIONS, PERM_ACTIONS, permsOf, roleTemplates
-} from "../db.js?b=2026-12-30a";
+} from "../db.js?b=2026-12-30b";
 import {
   esc, toast, toastError, emptyState, confirmBox, openModal, fmtDateTime, num
-} from "../util.js?b=2026-12-30a";
+} from "../util.js?b=2026-12-30b";
 
 const ADMIN_PERMS = ["users.view", "users.edit"];
 

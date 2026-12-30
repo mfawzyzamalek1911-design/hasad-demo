@@ -8,13 +8,13 @@ import {
   createSale, valueOfWeight, isAdmin, cancelSale,
   itemUnits, itemUnit, itemDefaultUnit, qtyInUnit, unitPriceOf, sackPriceOf,
   parkInvoice, deleteParkedInvoice, getVatRate, lineVat
-} from "../db.js?b=2026-12-30a";
+} from "../db.js?b=2026-12-30b";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg,
   emptyState, todayISO, fmtDate, fmtDateTime, cancelReasonDialog, confirmSummary
-} from "../util.js?b=2026-12-30a";
-import { printDialog } from "../print.js?b=2026-12-30a";
-import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30a";
+} from "../util.js?b=2026-12-30b";
+import { printDialog } from "../print.js?b=2026-12-30b";
+import { head, btnPri, btnOut, kpi, kpiWrap, nav, filters, dots, bindMenus, spill, exportCsv, I } from "../listui.js?b=2026-12-30b";
 
 const PAY_LABEL = { cash: "نقدي", credit: "آجل", partial: "دفعة" };
 
@@ -489,17 +489,13 @@ export async function render(el, ctx) {
           <span class="nm">${esc(l.itemName)}<small>${esc(l.itemCode)}</small></span>
           <button class="x" data-del="${i}" title="إزالة السطر">✕</button>
         </div>
-        <div class="il-fields">
-          <label class="ilf"><span class="ilf-l">الكمية</span>
-            <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية"></label>
-          <div class="ilf"><span class="ilf-l">الوحدة</span>
-            <div class="unit-sw">
-              ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
-            </div></div>
-          <label class="ilf"><span class="ilf-l">سعر <b class="ilf-u">${esc(unitName(l))}</b></span>
-            <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}"></label>
-          <div class="ilf ilf-total"><span class="ilf-l">الإجمالي</span>
-            <b class="il-total" data-t="${i}">${money(lineTotal(l))}</b></div>
+        <div class="il-edit">
+          <input class="input mono il-qty" data-q="${i}" inputmode="decimal" value="${Number(shown).toFixed(2)}" aria-label="الكمية">
+          <div class="unit-sw">
+            ${lineUnits(l).map((x) => `<button type="button" class="${unit === x.key ? "on" : ""}" data-u="${i}" data-unit="${x.key}">${esc(x.name)}</button>`).join("")}
+          </div>
+          <input class="input mono il-price" data-p="${i}" inputmode="decimal" value="${money(unitPrice(l))}" aria-label="سعر ${esc(unitName(l))}">
+          <span class="il-total" data-t="${i}">${money(lineTotal(l))}</span>
         </div>
         <div class="il-sub">
           <span>وزن الشيكارة ${kg(Number(l.sackWeightGrams || 0))} كجم</span>

@@ -6,10 +6,10 @@
 import {
   createItem, updateItem, createPartner, updatePartner, createWarehouse,
   updateWarehouse, addPayment, kiloPrice, suggestItemCode,
-} from "./db.js?b=2026-12-30a";
+} from "./db.js?b=2026-12-30b";
 import {
   openModal, toast, toastError, esc, money, kg, num, parseMoney, parseKg, todayISO
-} from "./util.js?b=2026-12-30a";
+} from "./util.js?b=2026-12-30b";
 
 // ---------------- صنف ----------------
 export function itemForm({ ctx, item = null, warehouses, suppliers, existingCodes = [], onSaved }) {
